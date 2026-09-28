@@ -1,0 +1,60 @@
+---
+title: Agente de Lamelas & Chaumont — recorrido actual
+---
+flowchart TB
+    WA["WhatsApp · Zernio"]
+    WEB["Probador web del panel"]
+    FORM["Formularios del sitio"]
+
+    IN["backend · webhook Zernio<br/>firma · dedupe · cola"]
+    BUF["backend · worker y buffer Postgres<br/>por cuenta + conversación"]
+    N8N["n8n · normaliza media y ejecuta Sofía"]
+    ABRIR["backend · abre/recupera conversación<br/>identidad de proveedor"]
+    REG1["backend · registra entrada"]
+    GATE{"¿bot activo?"}
+    CTX["backend · contexto + catálogo"]
+    LLM["OpenAI · prompt versionado"]
+    TOOLS["tools · buscar · identificar<br/>ver · derivar"]
+    CHECK{"¿bot sigue activo?"}
+    SEND["Zernio · envía respuesta"]
+    REG2["backend · registra salida"]
+    SILENT["fin en silencio"]
+
+    HAND["backend · transacción de handoff<br/>round-robin · nota · evento · email"]
+    WAIT["esperando_humano"]
+    TAKE["toma desde panel o<br/>WhatsApp Business App"]
+    HUMAN["conversación humano"]
+    CRON["cron · handoffs vencidos"]
+    NEXT["reasigna excluyendo intentados"]
+    EXHAUST["sin vendedores disponibles<br/>falta escalamiento"]
+
+    CRM["CRM · crea lead y asigna<br/>según propiedad o round-robin"]
+
+    WA --> IN --> BUF --> N8N
+    WEB --> N8N
+    FORM --> CRM
+    N8N --> ABRIR --> REG1 --> GATE
+    GATE -->|"no"| SILENT
+    GATE -->|"sí"| CTX --> LLM
+    LLM <--> TOOLS
+    LLM --> CHECK
+    CHECK -->|"no"| SILENT
+    CHECK -->|"sí"| SEND --> REG2
+
+    TOOLS -->|"derivar"| HAND --> WAIT
+    WAIT --> TAKE --> HUMAN
+    WAIT --> CRON --> NEXT
+    NEXT -->|"hay candidato"| HAND
+    NEXT -->|"no"| EXHAUST
+
+    classDef backend fill:#dcfce7,stroke:#16a34a,color:#14532d
+    classDef orchestration fill:#dbeafe,stroke:#2563eb,color:#1e3a5f
+    classDef channel fill:#f3e8ff,stroke:#9333ea,color:#4c1d95
+    classDef attention fill:#fef9c3,stroke:#ca8a04,color:#713f12
+    classDef stop fill:#f1f5f9,stroke:#94a3b8,color:#334155
+
+    class IN,BUF,ABRIR,REG1,CTX,TOOLS,REG2,HAND,TAKE,NEXT,CRM backend
+    class N8N,LLM,CRON orchestration
+    class WA,WEB,FORM,SEND channel
+    class WAIT,HUMAN attention
+    class SILENT,EXHAUST stop

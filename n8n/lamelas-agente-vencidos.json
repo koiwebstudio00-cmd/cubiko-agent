@@ -1,0 +1,175 @@
+{
+  "name": "lamelas-agente-vencidos",
+  "nodes": [
+    {
+      "id": "lam-001",
+      "name": "Cada 5 minutos",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -200,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 5
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "lam-002",
+      "name": "vencidos",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.inmobiliarialyc.com.ar/v1/agent/handoffs/vencidos",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({}) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "lam-003",
+      "name": "hubo_reasignaciones?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        200,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "hubo",
+              "leftValue": "={{ ($json.reasignados ?? []).length }}",
+              "rightValue": "={{ 0 }}",
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "lam-004",
+      "name": "nada_que_hacer",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        400,
+        120
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "lam-005",
+      "name": "abrir_reasignaciones",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        400,
+        -60
+      ],
+      "parameters": {
+        "jsCode": "// El backend hace toda la lógica (detectar vencidos, reasignar excluyendo a\n// los anteriores, reabrir el handoff). Acá solo se abre la lista para notificar.\nreturn ($json.reasignados ?? []).map((r) => ({ json: r }));"
+      }
+    },
+    {
+      "id": "lam-006",
+      "name": "notificar_vendedor",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        600,
+        -60
+      ],
+      "parameters": {}
+    }
+  ],
+  "connections": {
+    "Cada 5 minutos": {
+      "main": [
+        [
+          {
+            "node": "vencidos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "vencidos": {
+      "main": [
+        [
+          {
+            "node": "hubo_reasignaciones?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "hubo_reasignaciones?": {
+      "main": [
+        [
+          {
+            "node": "abrir_reasignaciones",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "nada_que_hacer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "abrir_reasignaciones": {
+      "main": [
+        [
+          {
+            "node": "notificar_vendedor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Argentina/Tucuman",
+    "executionTimeout": 120
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

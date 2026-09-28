@@ -1,0 +1,146 @@
+{
+  "name": "resumen_conversacion",
+  "description": "Resumen estructurado de una conversación del agente de Lamelas & Chaumont. Cumple tres funciones a la vez: memoria comprimida del agente, brief que recibe el asesor al derivar, y perfil consultable del lead para el panel y las métricas. Escrito para structured outputs en modo estricto: todos los campos son obligatorios y lo desconocido va en null.",
+  "version": "1.0.0",
+  "fecha": "2026-07-28",
+  "strict": true,
+  "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "nombre",
+      "operacion",
+      "propiedades_interes",
+      "presupuesto",
+      "forma_de_pago",
+      "urgencia",
+      "detalles_importantes",
+      "estado_conversacion",
+      "proximo_paso_sugerido",
+      "temperatura",
+      "clasificacion",
+      "perfil"
+    ],
+    "properties": {
+      "nombre": {
+        "type": ["string", "null"],
+        "maxLength": 200,
+        "description": "Nombre de pila de la persona, como se presentó. null si todavía no lo dijo. Máx. 200 caracteres."
+      },
+      "operacion": {
+        "type": ["string", "null"],
+        "enum": ["comprar", "alquilar", "vender", "tasar", "consulta", null],
+        "description": "Qué quiere hacer la PERSONA. Ojo: no es la `operacion` de la propiedad (venta/alquiler), que mira desde la inmobiliaria. Alguien que quiere comprar mira una propiedad en 'venta'. 'consulta' es para quien pregunta sin intención clara todavía."
+      },
+      "propiedades_interes": {
+        "type": "array",
+        "maxItems": 10,
+        "description": "Propiedades concretas que le interesaron, una por elemento, en texto corto con el precio y el slug. Ej: 'depto 2 dorm Barrio Norte (usd 85.000) — venta-depto-2-dorm-barrio-norte-0b7e5a12'. Array vacío si ninguna. Máx. 10.",
+        "items": { "type": "string", "maxLength": 300 }
+      },
+      "presupuesto": {
+        "type": ["string", "null"],
+        "maxLength": 200,
+        "description": "En las palabras de la persona. Ej: 'hasta usd 90.000', 'entre 400 y 500 mil pesos de alquiler'. null si no lo dijo. Máx. 200 caracteres."
+      },
+      "forma_de_pago": {
+        "type": ["string", "null"],
+        "maxLength": 300,
+        "description": "Contado, crédito hipotecario, permuta, o si vende algo para comprar. Ej: 'vende su casa actual para comprar'. null si no salió el tema. Máx. 300 caracteres."
+      },
+      "urgencia": {
+        "type": ["string", "null"],
+        "maxLength": 300,
+        "description": "Para cuándo lo necesita y por qué, si lo dijo. Ej: 'alta, se muda en marzo por trabajo'. null si no se sabe. Máx. 300 caracteres."
+      },
+      "detalles_importantes": {
+        "type": "array",
+        "maxItems": 20,
+        "description": "Requisitos obligatorios, correcciones actuales y descartes explícitos con dirección y slug real si consta en el historial. Diferencia mostrada de rechazada. Conserva referencias de publicaciones no identificadas. No inventes IDs ni presupuestos. Array vacío si no hubo detalles. Máx. 20.",
+        "items": { "type": "string", "maxLength": 300 }
+      },
+      "estado_conversacion": {
+        "type": ["string", "null"],
+        "maxLength": 300,
+        "description": "En qué punto quedó la charla, en una línea. Ej: 'evaluando, pidió ver el depto'. Máx. 300 caracteres."
+      },
+      "proximo_paso_sugerido": {
+        "type": ["string", "null"],
+        "maxLength": 300,
+        "description": "Qué convendría que haga el asesor. Ej: 'confirmar visita sábado a la mañana'. Máx. 300 caracteres."
+      },
+      "temperatura": {
+        "type": ["string", "null"],
+        "enum": ["fria", "tibia", "caliente", null],
+        "description": "Qué tan cerca está de operar. 'fria': curiosea, sin intención ni plazo. 'tibia': interés real pero sin definiciones (ni presupuesto ni fecha). 'caliente': quiere ver, tiene presupuesto o plazo, o pidió coordinar."
+      },
+      "clasificacion": {
+        "type": ["string", "null"],
+        "enum": ["potencial", "fantasma", null],
+        "description": "Clasificación comercial del lead para las métricas de la inmobiliaria. 'potencial': cliente real, con intención concreta de comprar/alquilar/vender (aunque no sea urgente). 'fantasma': curioso, pregunta suelta sin intención real de operar. null solo si de verdad no hay señales para decidir todavía. Ante la duda entre 'potencial' y 'fantasma', mirá si dejó algún dato de contacto, preguntó por una propiedad concreta o habló de plazos/presupuesto (→ potencial)."
+      },
+      "perfil": {
+        "type": ["object", "null"],
+        "description": "La parte consultable: se copia a columnas de `conversations` para que el panel filtre y las métricas agrupen. Va explícito, no se parsea de la prosa. null solo si no se sabe absolutamente nada.",
+        "additionalProperties": false,
+        "required": [
+          "tipo_propiedad",
+          "ciudad",
+          "zonas",
+          "presupuesto_min",
+          "presupuesto_max",
+          "moneda",
+          "dormitorios_min",
+          "property_id"
+        ],
+        "properties": {
+          "tipo_propiedad": {
+            "type": "array",
+            "maxItems": 5,
+            "description": "Tipos que le interesan. Array vacío si no se sabe.",
+            "items": {
+              "type": "string",
+              "enum": ["monoambiente", "departamento", "casa", "duplex", "local_comercial", "oficina", "galpon", "estacionamiento", "terreno", "otro"]
+            }
+          },
+          "ciudad": {
+            "type": ["string", "null"],
+            "maxLength": 120,
+            "description": "Ciudad, normalizada. 'la capital' / 'Tucumán' / 'San Miguel' → 'San Miguel de Tucumán'. Máx. 120 caracteres."
+          },
+          "zonas": {
+            "type": "array",
+            "maxItems": 10,
+            "description": "Barrios o zonas mencionadas, tal como las nombró. Array vacío si ninguna. Máx. 10.",
+            "items": { "type": "string", "maxLength": 120 }
+          },
+          "presupuesto_min": {
+            "type": ["number", "null"],
+            "minimum": 0,
+            "description": "Piso del presupuesto en número, sin símbolos ni separadores. null si no lo dijo."
+          },
+          "presupuesto_max": {
+            "type": ["number", "null"],
+            "minimum": 0,
+            "description": "Techo del presupuesto en número, sin símbolos ni separadores. Ej: 90000. null si no lo dijo."
+          },
+          "moneda": {
+            "type": ["string", "null"],
+            "enum": ["ARS", "USD", null],
+            "description": "Moneda del presupuesto. En Tucumán la venta se habla en USD y el alquiler en ARS, pero no lo asumas si la persona fue explícita."
+          },
+          "dormitorios_min": {
+            "type": ["integer", "null"],
+            "minimum": 0,
+            "maximum": 20,
+            "description": "Mínimo de dormitorios que necesita. null si no lo dijo."
+          },
+          "property_id": {
+            "type": ["string", "null"],
+            "description": "UUID de la propiedad que disparó la consulta, exactamente como vino en el campo `id` de buscar_propiedades. No lo inventes ni lo derives del slug: si no lo tenés textual, va null."
+          }
+        }
+      }
+    }
+  }
+}

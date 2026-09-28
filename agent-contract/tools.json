@@ -1,0 +1,361 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "version": "1.1.1",
+  "fecha": "2026-08-31",
+  "descripcion": "Contrato de las tools del agente de Lamelas & Chaumont. Fuente única para n8n (Fase A, HTTP Request Tool) y para el módulo `agent` de back-lamelas (Fase B, function calling nativo). Cada tool declara el schema que ve el modelo y el endpoint real al que corresponde.",
+  "base_url": "https://api.inmobiliarialyc.com.ar",
+  "auth": {
+    "tipo": "header",
+    "header": "X-Api-Key",
+    "scopes_necesarios": [
+      "agent:read",
+      "agent:write"
+    ],
+    "nota": "Una sola credencial Header Auth cubre las cuatro tools. La key del sitio público (export:read) devuelve 403 acá, a propósito."
+  },
+  "tools": [
+    {
+      "name": "buscar_propiedades",
+      "description": "Busca opciones reales cuando ya aclaraste operación, uso, tipo y zona, y dormitorios para vivienda cuando aplique; acepta preferencias explícitamente flexibles. Ante solo 'me interesa alquilar', primero pregunta vivienda o actividad comercial, no mezcles inventario. Conserva TODOS los requisitos vigentes; para dormitorios exactos usa mínimo y máximo iguales. Usa moneda con presupuesto solo si lo declaró, excluye descartes en búsquedas de alternativas y no cambies zona sin permiso. No uses esta tool para responder 'sí, mandame el link' de una opción conocida: usa ver_propiedad o identificar_propiedad. No es búsqueda semántica ni calcula cercanía. Una búsqueda vacía no prueba que una propiedad se alquiló o no existe.",
+      "http": {
+        "method": "GET",
+        "path": "/v1/agent/properties",
+        "scope": "agent:read",
+        "params_en": "query"
+      },
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "q": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "Palabras clave complementarias, por ejemplo cochera. No copies toda la frase ni repitas aquí los filtros estructurados. Todas las palabras deben coincidir; para una dirección puntual usa identificar_propiedad."
+          },
+          "operacion": {
+            "type": "string",
+            "enum": [
+              "venta",
+              "alquiler"
+            ],
+            "description": "Qué se hace con la propiedad, mirado desde la inmobiliaria. Si la persona quiere COMPRAR, va 'venta'."
+          },
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "monoambiente",
+              "departamento",
+              "casa",
+              "duplex",
+              "local_comercial",
+              "oficina",
+              "galpon",
+              "estacionamiento",
+              "terreno",
+              "otro"
+            ],
+            "description": "Tipo de propiedad. Un PH va como 'casa'; un local comercial es 'local_comercial'."
+          },
+          "ciudad": {
+            "type": "string",
+            "description": "Ciudad mencionada. 'la capital', 'Tucumán' o 'San Miguel' se traducen a 'San Miguel de Tucumán'."
+          },
+          "zona": {
+            "type": "string",
+            "description": "Barrio o zona mencionada. Ej: 'Barrio Norte'. Es búsqueda por texto: pasá el barrio aunque no lo reconozcas."
+          },
+          "precio_min": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Piso de presupuesto, en números y sin símbolos."
+          },
+          "precio_max": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Techo de presupuesto, en números y sin símbolos. Ej: 90000."
+          },
+          "dormitorios_min": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Cantidad mínima de dormitorios."
+          },
+          "ambientes": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Cantidad mínima de ambientes (compatibilidad). Para cantidad exacta usa ambientes_exactos."
+          },
+          "ambientes_exactos": {
+            "type": "integer", "minimum": 0,
+            "description": "Cantidad exacta de ambientes; no equivale a dormitorios."
+          },
+          "dormitorios_max": {
+            "type": "integer", "minimum": 0,
+            "description": "Máximo de dormitorios. Para exactamente dos, usa mínimo y máximo iguales a 2."
+          },
+          "zonas": {
+            "type": "string", "maxLength": 1000,
+            "description": "Barrios alternativos separados por coma, máximo 10. Usa los nombres del catalogo_propiedades del contexto. Coincidir con cualquiera alcanza; no inventes equivalencias geográficas."
+          },
+          "moneda": {
+            "type": "string", "enum": ["ARS", "USD"],
+            "description": "Moneda del presupuesto confirmado. No compares ni conviertas ARS y USD. Acompaña a precio_min/precio_max."
+          },
+          "mascotas": {
+            "type": "string", "enum": ["se_permiten", "no_se_permiten", "sin_especificar"],
+            "description": "Si necesita aceptar mascotas usa se_permiten. Sin especificar no significa que se acepten."
+          },
+          "amoblado": {
+            "type": "string", "enum": ["amoblado", "sin_amoblar", "sin_especificar"],
+            "description": "Condición pedida por la persona. No deducirla de fotos."
+          },
+          "excluir_ids": {
+            "type": "string",
+            "description": "UUIDs reales de propiedades descartadas, separados por coma, máximo 50. Nunca inventes IDs."
+          },
+          "excluir_slugs": {
+            "type": "string",
+            "description": "Slugs reales de propiedades rechazadas o ya mostradas cuando pide otras, separados por coma, máximo 50. Recuperalos de resultados, links del historial o detalles_importantes del resumen."
+          },
+          "sort": {
+            "type": "string",
+            "enum": [
+              "recent",
+              "price-asc",
+              "price-desc"
+            ],
+            "description": "Orden. Por defecto las más recientes."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20,
+            "default": 5,
+            "description": "Cuántas traer. Dejalo en el default salvo que necesites explícitamente más."
+          }
+        },
+        "required": []
+      },
+      "no_expuesto_al_modelo": {
+        "estado": "El endpoint mantiene disponible y privado por defecto (política actual del agente). NO se le da al modelo la posibilidad de pedir otro estado: no debe ofrecer vendidas ni reservadas.",
+        "page": "Paginar no le sirve al modelo. Si hay demasiados resultados, la salida es afinar los filtros, no pedir la página 2."
+      },
+      "devuelve": {
+        "data": [
+          {
+            "id": "uuid",
+            "slug": "venta-depto-2-dorm-barrio-norte-0b7e5a12",
+            "titulo": "Departamento 2 dormitorios en Barrio Norte",
+            "operacion": "venta",
+            "tipo": "departamento",
+            "precio": 85000,
+            "moneda": "USD",
+            "precio_consulta": 85000,
+            "moneda_consulta": "USD",
+            "estado": "disponible",
+            "zona": "Barrio Norte",
+            "ciudad": "San Miguel de Tucumán",
+            "ambientes": 3,
+            "dormitorios": 2,
+            "banios": 1,
+            "sup_cubierta": 68,
+            "sup_total": 68,
+            "descripcion": "…",
+            "requisitos": "Garantía propietaria, recibo de sueldo y depósito de un mes",
+            "destino": "vivienda",
+            "plazo_contrato": "meses_12",
+            "plazo_otro": null,
+            "ajuste": "trimestral",
+            "ajuste_otro": null,
+            "indice_ajuste": "ipc",
+            "indice_fijo_pct": null,
+            "expensas": "incluidas",
+            "mascotas": "se_permiten",
+            "amoblado": "sin_amoblar",
+            "link_publico": "https://inmobiliarialyc.com.ar/propiedades/venta-depto-2-dorm-barrio-norte-0b7e5a12",
+            "foto_portada": "https://…"
+          }
+        ],
+        "meta": {
+          "page": 1,
+          "limit": 5,
+          "total": 7,
+          "filtros_aplicados": {},
+          "advertencias": []
+        }
+      },
+      "nunca_devuelve": [
+        "notas",
+        "user_id",
+        "tenant_id"
+      ]
+    },
+    {
+      "name": "identificar_propiedad",
+      "description": "Identifica una referencia puntual: dirección con altura, título, slug, ID o link de la web de la inmobiliaria. No filtra estado. Devuelve identificada, ambigua o no_identificada. Solo identificada confirma una unidad; los candidatos requieren aclaración. Nunca reemplaces una altura distinta por una parecida. No abre Instagram/Facebook ni otras URLs externas: pide dirección, link de la web o captura legible; si no se resuelve, deriva según el prompt.",
+      "http": { "method": "GET", "path": "/v1/agent/properties/identify", "scope": "agent:read", "params_en": "query" },
+      "parameters": {
+        "type": "object", "additionalProperties": false,
+        "properties": {
+          "referencia": {
+            "type": "string", "maxLength": 500,
+            "description": "Referencia literal útil: Muñecas 660, título exacto, slug, UUID o URL pública. No agregues presupuesto ni preferencias. Conserva la altura real; si dice al 600 conserva esa aproximación."
+          }
+        },
+        "required": ["referencia"]
+      },
+      "devuelve": { "resultado": "identificada|ambigua|no_identificada", "propiedad": "Objeto público solo si identificada; null en los demás casos", "candidatos": "Hasta 5 objetos públicos para aclarar, no confirmaciones", "total": "Total de coincidencias", "motivo": "Orientación opcional" },
+      "nunca_devuelve": ["notas", "user_id", "tenant_id"]
+    },
+    {
+      "name": "ver_propiedad",
+      "description": "Trae UNA propiedad por slug o ID real conocido. Ante 'sí, pasame el link', resuelve la última pregunta pendiente: si ofreciste el link de una unidad concreta, recupera ESA unidad, no el primer resultado anterior. Si había varias opciones sin una elección clara, pregunta cuál antes de usar la tool. Si solo tienes dirección, usa identificar_propiedad. No inventes IDs/slugs ni busques otras opciones para un pedido de link. Devuelve la unidad con su estado actual; un 404 no permite afirmar que se alquiló y un error técnico no prueba inexistencia.",
+      "http": {
+        "method": "GET",
+        "path": "/v1/agent/properties/{idOrSlug}",
+        "scope": "agent:read",
+        "params_en": "path"
+      },
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "idOrSlug": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "El slug (preferido) o el id de la propiedad, tal como vino en el campo `slug` o `id` de un resultado anterior de buscar_propiedades."
+          }
+        },
+        "required": [
+          "idOrSlug"
+        ]
+      },
+      "devuelve": {
+        "property": {
+          "id": "uuid",
+          "slug": "alquiler-monoambiente-barrio-sur-d8e457af",
+          "titulo": "Monoambiente en Barrio Sur",
+          "operacion": "alquiler",
+          "tipo": "departamento",
+          "precio": 180000,
+          "moneda": "ARS",
+          "estado": "disponible",
+          "direccion": "Las Piedras 1239",
+          "zona": "Barrio Sur",
+          "ciudad": "San Miguel de Tucumán",
+          "requisitos": "Garantía propietaria, recibo de sueldo y depósito de un mes",
+          "destino": "vivienda",
+          "plazo_contrato": "meses_24",
+          "plazo_otro": null,
+          "ajuste": "cuatrimestral",
+          "ajuste_otro": null,
+          "indice_ajuste": "icl",
+          "indice_fijo_pct": null,
+          "expensas": "no tiene",
+          "mascotas": "no_se_permiten",
+          "amoblado": "amoblado",
+          "link_publico": "https://inmobiliarialyc.com.ar/propiedades/alquiler-monoambiente-barrio-sur-d8e457af",
+          "foto_portada": "https://…"
+        }
+      },
+      "nota_estado": "A diferencia de buscar_propiedades, ver_propiedad NO filtra por estado: devuelve la propiedad aunque esté reservada o vendida, para que el agente pueda avisar 'esa ya se reservó' en vez de negar algo que ofreció. El prompt le prohíbe ofrecer activamente no-disponibles.",
+      "nunca_devuelve": [
+        "notas",
+        "user_id",
+        "tenant_id"
+      ]
+    },
+    {
+      "name": "derivar_a_vendedor",
+      "description": "Deriva a un agente de ventas cuando la persona pide un humano o visita, quiere reservar, vender/tasar o tiene una propiedad para vender, no lográs identificar la propiedad consultada, se frustra o la conversación se traba (dos intentos útiles sin resolver, o no podés responder con datos confiables). Una publicación externa identificada se atiende normalmente: no derives solo por su origen. Cuando corresponde derivar, no exijas nombre/presupuesto. Usala una vez por derivación; si el chat fue devuelto al bot, puede derivarse de nuevo. Solo tras confirmar éxito enviá el aviso del system prompt según el motivo (visita, venta, propiedad no identificada u otro) y dejá de responder. Si falla, no anuncies una derivación exitosa.",
+      "http": {
+        "method": "POST",
+        "path": "/v1/agent/conversations/{conversation_id}/handoff",
+        "scope": "agent:write",
+        "params_en": "body",
+        "nota": "`conversation_id` NO es un parámetro del modelo: lo resuelve n8n con una expresión, porque ya lo tiene del primer nodo del flujo."
+      },
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "motivo": {
+            "type": "string",
+            "enum": [
+              "visita",
+              "reserva",
+              "tasacion",
+              "pedido_humano",
+              "fuera_de_alcance"
+            ],
+            "description": "Por qué derivás. 'visita': quiere ver o agendar una propiedad. 'reserva': pregunta cómo señar u ofertar. 'tasacion': quiere vender/tasar o indica que tiene una propiedad para vender. 'pedido_humano': pidió una persona o se muestra molesta. 'fuera_de_alcance': propiedad no identificada tras intentar resolver la referencia, conversación trabada, no podés responder con datos confiables, negociación, temas legales, reclamos u operación en curso. Una publicación externa identificada no exige derivar. Detallá el caso en el resumen."
+          },
+          "resumen": {
+            "$ref": "./resumen.schema.json",
+            "description": "Todo lo que averiguaste en la conversación. Cuanto más completo, mejor llega el asesor."
+          }
+        },
+        "required": [
+          "motivo"
+        ]
+      },
+      "efectos": [
+        "Elige asesor: el activo con `ultimo_asignado_at` más antiguo, desempate al azar, dentro de una transacción con FOR UPDATE SKIP LOCKED.",
+        "conversations.estado = 'esperando_humano' → el bot queda mudo en ese chat.",
+        "leads.estado = 'en_contacto' + assigned_to.",
+        "handoffs en 'pendiente' — arranca el reloj de 60 minutos hábiles.",
+        "lead_notes con el resumen renderizado (origen = 'agente').",
+        "emitEvent('lead.assigned') al outbox → de ahí salen el email y la plantilla de WhatsApp al asesor."
+      ],
+      "devuelve": {
+        "handoff": {
+          "id": "uuid",
+          "resultado": "pendiente",
+          "asignado_at": "2026-07-28T17:42:10Z"
+        },
+        "vendedor": {
+          "id": "uuid",
+          "nombre": "Juan Pérez",
+          "telefono": "+54…"
+        },
+        "conversation": {
+          "id": "uuid",
+          "estado": "esperando_humano",
+          "bot_activo": false
+        },
+        "lead": {
+          "id": "uuid",
+          "estado": "en_contacto",
+          "assigned_to": "uuid"
+        }
+      },
+      "advertencia": "El nombre del vendedor viene en la respuesta pero NO se le dice a la persona: si el handoff se reasigna por timeout, la escribe otro. La regla está en el system prompt."
+    }
+  ],
+  "endpoints_del_flujo_que_no_son_tools": [
+    {
+      "path": "POST /v1/agent/conversations",
+      "scope": "agent:write",
+      "cuando": "Primer nodo, por cada mensaje entrante. Idempotente por (canal, canal_ref): devuelve la conversación viva o crea lead + conversación. 201 si creó, 200 si recuperó."
+    },
+    {
+      "path": "POST /v1/agent/conversations/:id/messages",
+      "scope": "agent:write",
+      "cuando": "Dos veces por vuelta: lo que entró (rol 'lead') y lo que salió (rol 'agente_ia', con meta.tokens)."
+    },
+    {
+      "path": "GET /v1/agent/conversations/:id/context?k=20",
+      "scope": "agent:read",
+      "cuando": "Antes de llamar al modelo. Devuelve resumen + últimos K mensajes y catalogo_propiedades con tipos válidos y pares ciudad/zona del inventario actual. No requiere otra tool ni consulta del modelo."
+    },
+    {
+      "path": "PUT /v1/agent/conversations/:id/resumen",
+      "scope": "agent:write",
+      "cuando": "Cada ~10 mensajes, sin derivar. El cuerpo es { resumen: <resumen.schema.json> }, generado por la llamada aparte de prompt-resumen.md."
+    },
+    {
+      "path": "POST /v1/agent/handoffs/vencidos",
+      "scope": "agent:write",
+      "cuando": "Workflow de cron aparte, cada 5 minutos. Devuelve las reasignaciones para que n8n notifique."
+    }
+  ]
+}
