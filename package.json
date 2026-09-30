@@ -1,0 +1,12 @@
+{
+  "name": "ubikka-agent-ia",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test src/*.test.mjs agent-contract/*.test.mjs"
+  },
+  "dependencies": {
+    "ai": "^7.0.123"
+  }
+}

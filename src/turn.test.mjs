@@ -1,0 +1,72 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createBackendClient, normalizeEnvelope, runTurn } from "./turn.mjs";
+
+const tenantId = "11111111-1111-4111-8111-111111111111";
+const accountId = "22222222-2222-4222-8222-222222222222";
+const conversationId = "33333333-3333-4333-8333-333333333333";
+const envelope = {
+  tenant_id: tenantId, canal: "whatsapp", channel_account_id: accountId,
+  provider_conversation_id: "provider-conversation", turn_id: "a".repeat(64),
+  data: [{ message: { id: "message-1", conversationId: "provider-conversation",
+    sender: { id: "5493811234567", name: "Ana" }, text: "Busco una casa" } }]
+};
+
+test("normaliza la identidad del turno y rechaza remitentes mezclados", () => {
+  assert.equal(normalizeEnvelope(envelope).messages[0].content, "Busco una casa");
+  assert.throws(() => normalizeEnvelope({ ...envelope, data: [envelope.data[0], {
+    message: { id: "message-2", sender: { id: "otro" }, text: "Hola" }
+  }] }), /remitentes distintos/);
+  assert.throws(() => normalizeEnvelope({ ...envelope, data: [{ message: {
+    ...envelope.data[0].message, attachments: [{ type: "image", url: "https://example.test/1" }]
+  } }] }), /Adjuntos/);
+});
+
+test("vista previa registra cada entrada, obtiene contexto y no envía", async () => {
+  const calls = [];
+  const backend = {
+    open: async (turn) => { calls.push(["open", turn.tenantId]); return { conversation: { id: conversationId } }; },
+    register: async (_id, turn) => { calls.push(["register", turn.messages[0].id]); },
+    context: async () => { calls.push(["context"]); return { conversation: { id: conversationId, bot_activo: true } }; },
+    send: async () => { throw new Error("No debe enviar"); }
+  };
+  const result = await runTurn({ envelope, expectedTenantId: tenantId, backend,
+    generate: async ({ context }) => { assert.equal(context.conversation.bot_activo, true); return ["Hola Ana"]; } });
+  assert.deepEqual(result, { status: "preview", conversationId, replies: ["Hola Ana"] });
+  assert.deepEqual(calls, [["open", tenantId], ["register", "message-1"], ["context"]]);
+});
+
+test("bloquea tenant ajeno antes de cualquier acceso y no genera si el bot está inactivo", async () => {
+  const backend = { open: async () => ({ conversation: { id: conversationId } }),
+    register: async () => {}, context: async () => ({ conversation: { id: conversationId, bot_activo: false } }) };
+  await assert.rejects(runTurn({ envelope, expectedTenantId: accountId,
+    backend: { open: async () => { throw new Error("Acceso indebido"); } }, generate: async () => ["x"] }), /tenant/);
+  assert.deepEqual(await runTurn({ envelope, expectedTenantId: tenantId, backend,
+    generate: async () => { throw new Error("No debe generar"); } }), { status: "inactive", conversationId });
+});
+
+test("envío en vivo respeta orden, clave estable y cancela al tomar un humano", async () => {
+  const calls = [];
+  const backend = {
+    open: async () => ({ conversation: { id: conversationId } }), register: async () => {},
+    context: async () => ({ conversation: { id: conversationId, bot_activo: true } }),
+    send: async (...args) => { calls.push(args); return { status: calls.length === 1 ? "sent" : "cancelled" }; }
+  };
+  const result = await runTurn({ envelope, expectedTenantId: tenantId, backend, live: true,
+    generate: async () => ["Primero", "Segundo", "Tercero"] });
+  assert.equal(result.status, "cancelled");
+  assert.deepEqual(calls, [[conversationId, envelope.turn_id, 0, "Primero"],
+    [conversationId, envelope.turn_id, 1, "Segundo"]]);
+});
+
+test("cliente usa API key y conserva IDs de proveedor al registrar", async () => {
+  const calls = [];
+  const fetchImpl = async (url, options) => {
+    calls.push({ url: String(url), options });
+    return { ok: true, json: async () => ({ creados: 1 }) };
+  };
+  const backend = createBackendClient({ apiBaseUrl: "https://api.ubikka.test", apiKey: "tenant-key", fetchImpl });
+  await backend.register(conversationId, normalizeEnvelope(envelope));
+  assert.equal(calls[0].options.headers["X-Api-Key"], "tenant-key");
+  assert.equal(JSON.parse(calls[0].options.body).mensajes[0].provider_message_id, "message-1");
+});
