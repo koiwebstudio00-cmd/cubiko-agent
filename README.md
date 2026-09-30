@@ -21,3 +21,5 @@ Un administrador puede guardar esos valores en **WhatsApp → Ajustes del agente
 Si se confirmó una derivación pero el proceso falló antes de avisar al lead, un reintento consulta `GET /v1/agent/conversations/:id/handoff?operation_key=handoff:<turn_id>` y reenvía sólo el aviso canónico con la misma clave durable. No vuelve a elegir vendedor ni ejecuta otra llamada al modelo.
 
 Ejecutar `npm install` y `npm test` para validar el módulo nuevo y el contrato histórico. Las llamadas reales requieren una clave válida de OpenAI; las pruebas simulan la respuesta y no consumen API.
+
+Para comprobar la conexión real sin WhatsApp ni datos de tenants, copiar `.env.example` a `.env`, completar `OPENAI_API_KEY` y ejecutar `npm run smoke:openai`. Se hace una sola consulta breve y paga al modelo indicado en `OPENAI_MODEL`; no se envía ningún mensaje a Zernio ni se escribe en la base de Ubikka. No ejecutar esta prueba en CI sin una clave de pruebas.
