@@ -7,6 +7,7 @@
     "test": "node --test src/*.test.mjs agent-contract/*.test.mjs"
   },
   "dependencies": {
-    "ai": "^7.0.123"
+    "ai": "^7.0.123",
+    "zod": "^4.6.5"
   }
 }

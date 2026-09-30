@@ -71,6 +71,11 @@ export function createBackendClient({ apiBaseUrl, apiKey, fetchImpl = fetch }) {
     }),
     context: (conversationId) => request(`/v1/agent/conversations/${encodeURIComponent(conversationId)}/context?k=20`),
     config: () => request("/v1/agent/config"),
+    searchProperties: (filters) => request(`/v1/agent/properties?${new URLSearchParams(
+      Object.entries(filters).filter(([, value]) => value !== undefined).map(([key, value]) => [key, String(value)])
+    ).toString()}`),
+    identifyProperty: (reference) => request(`/v1/agent/properties/identify?${new URLSearchParams({ referencia: reference })}`),
+    getProperty: (idOrSlug) => request(`/v1/agent/properties/${encodeURIComponent(idOrSlug)}`),
     send: (conversationId, turnId, index, content) => dispatchReply({
       apiBaseUrl, apiKey, conversationId, turnId, index, content, fetchImpl
     })
@@ -90,7 +95,7 @@ export async function runTurn({ envelope, expectedTenantId, backend, generate, g
   if (!generate) {
     const settings = await backend.config();
     if (!settings?.enabled || !settings.config) throw new Error("Agente del tenant sin configuración activa");
-    generate = generatorFactory(settings.config);
+    generate = generatorFactory({ ...settings.config, backend });
   }
   const replies = await generate({ turn, context });
   if (!Array.isArray(replies) || replies.length < 1 || replies.length > 3 ||

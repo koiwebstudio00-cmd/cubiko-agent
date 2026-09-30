@@ -21,3 +21,14 @@ test("rechaza configuración global incompleta y respuesta vacía", async () => 
     generateTextImpl: async () => ({ text: " " }) });
   await assert.rejects(generate({ context: { conversation: { bot_activo: true }, mensajes: [] } }), /no devolvió texto/);
 });
+
+test("con backend usa un agente con herramientas de lectura acotadas", async () => {
+  let options;
+  const generate = createTextGenerator({ model: "modelo/de-prueba", instructions: "Atendé a la inmobiliaria.",
+    backend: { searchProperties: async () => ({ data: [], meta: { total: 0, advertencias: [] } }) },
+    agentFactory: (input) => { options = input; return { generate: async () => ({ text: "Te ayudo." }) }; } });
+  const result = await generate({ context: { conversation: { bot_activo: true }, mensajes: [] } });
+  assert.deepEqual(result, ["Te ayudo."]);
+  assert.deepEqual(Object.keys(options.tools), ["buscar_propiedades", "identificar_propiedad", "ver_propiedad"]);
+  assert.equal(options.model, "modelo/de-prueba");
+});
