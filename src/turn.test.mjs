@@ -75,12 +75,12 @@ test("carga la configuración del mismo tenant cuando no se inyecta generador", 
   const backend = {
     open: async () => ({ conversation: { id: conversationId } }), register: async () => {},
     context: async () => ({ conversation: { id: conversationId, bot_activo: true }, mensajes: [] }),
-    config: async () => ({ enabled: true, config: { model: "modelo/de-prueba", instructions: "Instrucciones propias" } })
+    config: async () => ({ enabled: true, config: { model: "gpt-5-mini", instructions: "Instrucciones propias" } })
   };
   let received;
   const result = await runTurn({ envelope, expectedTenantId: tenantId, backend,
     generatorFactory: (config) => { received = config; return async () => ["Hola"]; } });
-  assert.equal(received.model, "modelo/de-prueba");
+  assert.equal(received.model, "gpt-5-mini");
   assert.deepEqual(result.replies, ["Hola"]);
 });
 
@@ -92,7 +92,7 @@ test("recorrido HTTP completo en vista previa usa una sola credencial y nunca ll
     const body = path.endsWith("/context")
       ? { conversation: { id: conversationId, bot_activo: true }, mensajes: [{ rol: "lead", contenido: "Busco una casa" }] }
       : path === "/v1/agent/config"
-        ? { enabled: true, config: { model: "modelo/de-prueba", instructions: "Atendé a la inmobiliaria de prueba." } }
+        ? { enabled: true, config: { model: "gpt-5-mini", instructions: "Atendé a la inmobiliaria de prueba." } }
         : { conversation: { id: conversationId }, creados: 1 };
     return { ok: true, json: async () => body };
   };
