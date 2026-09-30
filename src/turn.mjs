@@ -1,5 +1,6 @@
 import { dispatchReply } from "./dispatch.mjs";
 import { createTextGenerator } from "./generator.mjs";
+import { handoffNotice } from "./handoff-tool.mjs";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TURN = /^[0-9a-f]{64}$/;
@@ -46,13 +47,14 @@ export function normalizeEnvelope(input) {
 
 export function createBackendClient({ apiBaseUrl, apiKey, fetchImpl = fetch }) {
   if (!/^https?:\/\//.test(apiBaseUrl) || !apiKey) throw new Error("Backend del agente sin configurar");
-  async function request(path, method = "GET", body) {
+  async function request(path, method = "GET", body, notFoundAsNull = false) {
     const response = await fetchImpl(new URL(path, apiBaseUrl), {
       method,
       headers: { "X-Api-Key": apiKey, ...(body ? { "Content-Type": "application/json" } : {}) },
       ...(body ? { body: JSON.stringify(body) } : {}),
       signal: AbortSignal.timeout(10000)
     });
+    if (notFoundAsNull && response.status === 404) return null;
     if (!response.ok) throw new Error(`Backend del agente respondió ${response.status} en ${method} ${path}`);
     return response.json();
   }
@@ -76,8 +78,16 @@ export function createBackendClient({ apiBaseUrl, apiKey, fetchImpl = fetch }) {
     ).toString()}`),
     identifyProperty: (reference) => request(`/v1/agent/properties/identify?${new URLSearchParams({ referencia: reference })}`),
     getProperty: (idOrSlug) => request(`/v1/agent/properties/${encodeURIComponent(idOrSlug)}`),
-    send: (conversationId, turnId, index, content) => dispatchReply({
-      apiBaseUrl, apiKey, conversationId, turnId, index, content, fetchImpl
+    handoff: (conversationId, turnId, motivo) => request(
+      `/v1/agent/conversations/${encodeURIComponent(conversationId)}/handoff`,
+      "POST", { motivo, operation_key: `handoff:${turnId}` }
+    ),
+    handoffStatus: (conversationId, turnId) => request(
+      `/v1/agent/conversations/${encodeURIComponent(conversationId)}/handoff?${new URLSearchParams({ operation_key: `handoff:${turnId}` })}`,
+      "GET", undefined, true
+    ),
+    send: (conversationId, turnId, index, content, handoffId) => dispatchReply({
+      apiBaseUrl, apiKey, conversationId, turnId, index, content, handoffId, fetchImpl
     })
   };
 }
@@ -91,23 +101,43 @@ export async function runTurn({ envelope, expectedTenantId, backend, generate, g
   await backend.register(conversationId, turn);
   const context = await backend.context(conversationId);
   if (context?.conversation?.id !== conversationId) throw new Error("Contexto de otra conversación");
-  if (!context.conversation.bot_activo) return { status: "inactive", conversationId };
+  if (!context.conversation.bot_activo) {
+    if (live && context.conversation.estado === "esperando_humano") {
+      const previous = await backend.handoffStatus(conversationId, turn.turnId);
+      if (previous?.handoff?.resultado === "pendiente" && UUID.test(previous.handoff.id) &&
+          previous.conversation?.id === conversationId &&
+          previous.conversation.estado === "esperando_humano" && previous.conversation.bot_activo === false) {
+        const reply = handoffNotice(previous.handoff.motivo);
+        const sent = await backend.send(conversationId, turn.turnId, 0, reply, previous.handoff.id);
+        return { status: sent.status === "cancelled" ? "inactive" : "handoff_sent",
+          conversationId, sends: [sent.status], handoffId: previous.handoff.id };
+      }
+    }
+    return { status: "inactive", conversationId };
+  }
   if (!generate) {
     const settings = await backend.config();
     if (!settings?.enabled || !settings.config) throw new Error("Agente del tenant sin configuración activa");
     generate = generatorFactory({ ...settings.config, backend });
   }
-  const replies = await generate({ turn, context });
+  const generated = await generate({ turn, context, conversationId, live });
+  const replies = Array.isArray(generated) ? generated : generated?.replies;
+  const handoffId = Array.isArray(generated) ? undefined : generated?.handoffId;
   if (!Array.isArray(replies) || replies.length < 1 || replies.length > 3 ||
       replies.some((reply) => typeof reply !== "string" || !reply.trim() || reply.length > 10000)) {
     throw new Error("El generador debe devolver entre uno y tres textos válidos");
   }
+  if (handoffId && (!live || !UUID.test(handoffId) || replies.length !== 1)) {
+    throw new Error("Confirmación de derivación inválida");
+  }
   if (!live) return { status: "preview", conversationId, replies };
   const sends = [];
   for (const [index, reply] of replies.entries()) {
-    const result = await backend.send(conversationId, turn.turnId, index, reply);
+    const result = await backend.send(conversationId, turn.turnId, index, reply,
+      ...(handoffId ? [handoffId] : []));
     sends.push(result.status);
     if (result.status === "cancelled") break;
   }
-  return { status: sends.at(-1) === "cancelled" ? "cancelled" : "sent", conversationId, sends };
+  return { status: sends.at(-1) === "cancelled" ? "cancelled" : "sent", conversationId, sends,
+    ...(handoffId ? { handoffId } : {}) };
 }
