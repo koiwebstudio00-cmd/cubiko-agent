@@ -33,15 +33,22 @@ export function createTextGenerator({ model, instructions, backend, generateText
     try {
       result = backend
         ? await agentFactory({ model: languageModel, instructions: system, tools,
-          stopWhen: isStepCount(5), maxOutputTokens: 500, maxRetries: 1, providerOptions }).generate({ prompt })
+          stopWhen: isStepCount(5), maxOutputTokens: 1500, maxRetries: 1, providerOptions }).generate({ prompt })
         : await generateTextImpl({ model: languageModel, instructions: system, prompt,
-          maxOutputTokens: 500, maxRetries: 1, providerOptions });
+          maxOutputTokens: 1500, maxRetries: 1, providerOptions });
     } catch (error) {
       if (handoff) return { replies: [handoffNotice(handoff.motivo)], handoffId: handoff.id };
       throw error;
     }
     if (handoff) return { replies: [handoffNotice(handoff.motivo)], handoffId: handoff.id };
-    if (!result.text?.trim()) throw new Error("El modelo no devolvió texto");
+    if (!result.text?.trim()) {
+      const steps = result.steps?.map((step) => ({
+        finishReason: step.finishReason,
+        toolCalls: step.toolCalls?.map((call) => call.toolName),
+        toolResults: step.toolResults?.length ?? 0
+      }));
+      throw new Error(`El modelo no devolvió texto: ${JSON.stringify({ finishReason: result.finishReason, steps })}`);
+    }
     return [result.text.trim()];
   };
 }
