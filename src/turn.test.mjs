@@ -70,3 +70,16 @@ test("cliente usa API key y conserva IDs de proveedor al registrar", async () =>
   assert.equal(calls[0].options.headers["X-Api-Key"], "tenant-key");
   assert.equal(JSON.parse(calls[0].options.body).mensajes[0].provider_message_id, "message-1");
 });
+
+test("carga la configuración del mismo tenant cuando no se inyecta generador", async () => {
+  const backend = {
+    open: async () => ({ conversation: { id: conversationId } }), register: async () => {},
+    context: async () => ({ conversation: { id: conversationId, bot_activo: true }, mensajes: [] }),
+    config: async () => ({ enabled: true, config: { model: "modelo/de-prueba", instructions: "Instrucciones propias" } })
+  };
+  let received;
+  const result = await runTurn({ envelope, expectedTenantId: tenantId, backend,
+    generatorFactory: (config) => { received = config; return async () => ["Hola"]; } });
+  assert.equal(received.model, "modelo/de-prueba");
+  assert.deepEqual(result.replies, ["Hola"]);
+});

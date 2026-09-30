@@ -1,4 +1,5 @@
 import { dispatchReply } from "./dispatch.mjs";
+import { createTextGenerator } from "./generator.mjs";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TURN = /^[0-9a-f]{64}$/;
@@ -69,6 +70,7 @@ export function createBackendClient({ apiBaseUrl, apiKey, fetchImpl = fetch }) {
       }))
     }),
     context: (conversationId) => request(`/v1/agent/conversations/${encodeURIComponent(conversationId)}/context?k=20`),
+    config: () => request("/v1/agent/config"),
     send: (conversationId, turnId, index, content) => dispatchReply({
       apiBaseUrl, apiKey, conversationId, turnId, index, content, fetchImpl
     })
@@ -76,16 +78,20 @@ export function createBackendClient({ apiBaseUrl, apiKey, fetchImpl = fetch }) {
 }
 
 /** `generate` recibe el contexto del tenant y devuelve 1 a 3 textos. */
-export async function runTurn({ envelope, expectedTenantId, backend, generate, live = false }) {
+export async function runTurn({ envelope, expectedTenantId, backend, generate, generatorFactory = createTextGenerator, live = false }) {
   const turn = normalizeEnvelope(envelope);
   if (turn.tenantId !== expectedTenantId) throw new Error("El tenant del turno no coincide con la credencial");
-  if (typeof generate !== "function") throw new Error("Generador no configurado");
   const opened = await backend.open(turn);
   const conversationId = required(opened?.conversation?.id, "conversation.id", 36);
   await backend.register(conversationId, turn);
   const context = await backend.context(conversationId);
   if (context?.conversation?.id !== conversationId) throw new Error("Contexto de otra conversación");
   if (!context.conversation.bot_activo) return { status: "inactive", conversationId };
+  if (!generate) {
+    const settings = await backend.config();
+    if (!settings?.enabled || !settings.config) throw new Error("Agente del tenant sin configuración activa");
+    generate = generatorFactory(settings.config);
+  }
   const replies = await generate({ turn, context });
   if (!Array.isArray(replies) || replies.length < 1 || replies.length > 3 ||
       replies.some((reply) => typeof reply !== "string" || !reply.trim() || reply.length > 10000)) {

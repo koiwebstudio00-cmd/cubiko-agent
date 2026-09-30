@@ -10,7 +10,9 @@ El documento [README.legacy.md](README.legacy.md) y los documentos importados de
 
 `src/turn.mjs` valida y normaliza una ráfaga de Zernio, abre la conversación con la API del tenant, registra cada mensaje con su ID de proveedor, obtiene el contexto y prepara la respuesta. `runTurn` usa `live: false` por defecto: devuelve una vista previa sin enviar mensajes. La vista previa **sí escribe** los mensajes entrantes si se conecta a un backend real. Para una simulación sin escrituras, pasar un backend falso como en las pruebas.
 
-`src/generator.mjs` usa AI SDK con un modelo e instrucciones suministrados para cada inmobiliaria. En este tramo sólo genera texto: todavía no tiene herramientas de propiedades ni derivación. Por eso añade una restricción para no afirmar disponibilidad, precios o condiciones concretas. El modelo y las instrucciones no se leen de los archivos históricos de n8n.
+`src/generator.mjs` usa AI SDK con el modelo y las instrucciones que `runTurn` obtiene de `GET /v1/agent/config` usando la API key de la inmobiliaria. Se puede inyectar un generador falso para las pruebas. En este tramo sólo genera texto: todavía no tiene herramientas de propiedades ni derivación. Por eso añade una restricción para no afirmar disponibilidad, precios o condiciones concretas. El modelo y las instrucciones no se leen de los archivos históricos de n8n.
+
+Un administrador puede guardar esos valores en **WhatsApp → Ajustes del agente → Comportamiento** del dashboard. La API valida ambos campos y los conserva en `tenants.agent_config`; la lectura con `agent:read` queda acotada al tenant de la clave. No se guarda una credencial de IA en esa configuración.
 
 `live: true` llama al despacho durable del backend por fragmento y se detiene ante una toma humana o un resultado incierto. Todavía no existe un servidor HTTP, configuración persistida por inmobiliaria ni conmutación del worker hacia este motor; por lo tanto el flujo histórico no se sustituye automáticamente.
 
