@@ -83,3 +83,27 @@ test("carga la configuración del mismo tenant cuando no se inyecta generador", 
   assert.equal(received.model, "modelo/de-prueba");
   assert.deepEqual(result.replies, ["Hola"]);
 });
+
+test("recorrido HTTP completo en vista previa usa una sola credencial y nunca llama a send", async () => {
+  const calls = [];
+  const fetchImpl = async (url, options) => {
+    const path = new URL(url).pathname;
+    calls.push({ path, method: options.method, key: options.headers["X-Api-Key"], body: options.body && JSON.parse(options.body) });
+    const body = path.endsWith("/context")
+      ? { conversation: { id: conversationId, bot_activo: true }, mensajes: [{ rol: "lead", contenido: "Busco una casa" }] }
+      : path === "/v1/agent/config"
+        ? { enabled: true, config: { model: "modelo/de-prueba", instructions: "Atendé a la inmobiliaria de prueba." } }
+        : { conversation: { id: conversationId }, creados: 1 };
+    return { ok: true, json: async () => body };
+  };
+  const backend = createBackendClient({ apiBaseUrl: "https://api.ubikka.test", apiKey: "tenant-key", fetchImpl });
+  const result = await runTurn({ envelope, expectedTenantId: tenantId, backend,
+    generatorFactory: () => async () => ["¿En qué zona buscás?"] });
+  assert.equal(result.status, "preview");
+  assert.deepEqual(calls.map((call) => call.path), [
+    "/v1/agent/conversations", `/v1/agent/conversations/${conversationId}/messages`,
+    `/v1/agent/conversations/${conversationId}/context`, "/v1/agent/config"
+  ]);
+  assert.ok(calls.every((call) => call.key === "tenant-key"));
+  assert.equal(calls[1].body.mensajes[0].provider_message_id, "message-1");
+});
