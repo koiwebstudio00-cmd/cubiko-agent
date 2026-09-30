@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "test": "node --test src/*.test.mjs agent-contract/*.test.mjs",
-    "smoke:openai": "node --env-file=.env src/smoke-openai.mjs"
+    "smoke:openai": "node --env-file=.env src/smoke-openai.mjs",
+    "start": "node --env-file=.env src/server.mjs"
   },
   "dependencies": {
     "@ai-sdk/openai": "^4.0.82",

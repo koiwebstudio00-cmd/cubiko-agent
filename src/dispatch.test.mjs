@@ -45,3 +45,12 @@ test("un conflicto de resultado incierto detiene el turno", async () => {
     fetchImpl: async () => ({ ok: false, status: 409, json: async () => ({ error: { code: "CONFLICT" } }) })
   }), /respondió 409/);
 });
+
+test("el servicio despacha con credencial firmada sin API key de tenant", async () => {
+  await dispatchReply({ ...base, apiKey: undefined, serviceToken: "signed-token",
+    fetchImpl: async (_url, options) => {
+      assert.equal(options.headers["X-Agent-Service-Token"], "signed-token");
+      assert.equal(options.headers["X-Api-Key"], undefined);
+      return { ok: true, status: 200, json: async () => ({ status: "sent" }) };
+    } });
+});

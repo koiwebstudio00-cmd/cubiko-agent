@@ -45,12 +45,15 @@ export function normalizeEnvelope(input) {
     name: typeof name === "string" ? name.slice(0, 200) : undefined, messages };
 }
 
-export function createBackendClient({ apiBaseUrl, apiKey, fetchImpl = fetch }) {
-  if (!/^https?:\/\//.test(apiBaseUrl) || !apiKey) throw new Error("Backend del agente sin configurar");
+export function createBackendClient({ apiBaseUrl, apiKey, serviceToken, fetchImpl = fetch }) {
+  if (!/^https?:\/\//.test(apiBaseUrl) || Boolean(apiKey) === Boolean(serviceToken)) {
+    throw new Error("Backend del agente sin configurar");
+  }
+  const authHeaders = apiKey ? { "X-Api-Key": apiKey } : { "X-Agent-Service-Token": serviceToken };
   async function request(path, method = "GET", body, notFoundAsNull = false) {
     const response = await fetchImpl(new URL(path, apiBaseUrl), {
       method,
-      headers: { "X-Api-Key": apiKey, ...(body ? { "Content-Type": "application/json" } : {}) },
+      headers: { ...authHeaders, ...(body ? { "Content-Type": "application/json" } : {}) },
       ...(body ? { body: JSON.stringify(body) } : {}),
       signal: AbortSignal.timeout(10000)
     });
@@ -87,7 +90,7 @@ export function createBackendClient({ apiBaseUrl, apiKey, fetchImpl = fetch }) {
       "GET", undefined, true
     ),
     send: (conversationId, turnId, index, content, handoffId) => dispatchReply({
-      apiBaseUrl, apiKey, conversationId, turnId, index, content, handoffId, fetchImpl
+      apiBaseUrl, apiKey, serviceToken, conversationId, turnId, index, content, handoffId, fetchImpl
     })
   };
 }
