@@ -16,10 +16,16 @@ Las llamadas a OpenAI se envían con `store: false`; el historial persistente si
 
 Un administrador puede guardar esos valores en **WhatsApp → Ajustes del agente → Comportamiento** del dashboard. La API valida ambos campos y los conserva en `tenants.agent_config`; la lectura con `agent:read` queda acotada al tenant de la clave. La clave de OpenAI se configura como `OPENAI_API_KEY` en el entorno del proceso del agente, según `.env.example`, y nunca se guarda en el dashboard ni en el repositorio. El módulo actual no carga archivos `.env` automáticamente.
 
-`live: true` llama al despacho durable del backend por fragmento y se detiene ante una toma humana o un resultado incierto. El modo de vista previa no expone la herramienta de derivación. Todavía no existe un servidor HTTP ni conmutación del worker hacia este motor; por lo tanto el flujo histórico no se sustituye automáticamente. El motor sólo acepta texto entrante; audio e imágenes requieren una etapa separada.
+`live: true` llama al despacho durable del backend por fragmento y se detiene ante una toma humana o un resultado incierto. El modo de vista previa no expone la herramienta de derivación. El servicio HTTP se inicia con `npm start` (`src/server.mjs`). La conexión del backend usa `AGENT_SERVICE_URL` y un `AGENT_SERVICE_SECRET` coincidente; la activación real del canal debe seguir el procedimiento del piloto. El motor sólo acepta texto entrante; audio e imágenes requieren una etapa separada.
 
 Si se confirmó una derivación pero el proceso falló antes de avisar al lead, un reintento consulta `GET /v1/agent/conversations/:id/handoff?operation_key=handoff:<turn_id>` y reenvía sólo el aviso canónico con la misma clave durable. No vuelve a elegir vendedor ni ejecuta otra llamada al modelo.
 
 Ejecutar `npm install` y `npm test` para validar el módulo nuevo y el contrato histórico. Las llamadas reales requieren una clave válida de OpenAI; las pruebas simulan la respuesta y no consumen API.
 
 Para comprobar la conexión real sin WhatsApp ni datos de tenants, copiar `.env.example` a `.env`, completar `OPENAI_API_KEY` y ejecutar `npm run smoke:openai`. Se hace una sola consulta breve y paga al modelo indicado en `OPENAI_MODEL`; no se envía ningún mensaje a Zernio ni se escribe en la base de Ubikka. No ejecutar esta prueba en CI sin una clave de pruebas.
+
+## Estado operativo · 2026-10-01
+
+El motor es OpenAI y la configuración del comportamiento se administra por inmobiliaria. La conexión de un número real de WhatsApp y el ensayo de Zernio se dejaron para el final por decisión del usuario; no se consideran verificados por las pruebas del dashboard.
+
+El dashboard incorpora métricas del agente y derivaciones pendientes usando los registros del backend. Las mejoras visuales no cambian el contrato de ejecución ni habilitan envíos reales por sí solas.
