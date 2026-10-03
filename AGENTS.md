@@ -1,6 +1,6 @@
-# Ubikka · agent-ia
+# Lokation · agent-ia
 
-Este repositorio es parte del producto Ubikka, independiente de cualquier cliente anterior.
+Este repositorio es parte del producto Lokation, independiente de cualquier cliente anterior.
 
 El contrato y los flujos n8n importados son referencia para migrar la ejecución a código. El motor debe acotar tools, estado, configuración y consumo al tenant. No cargar un prompt o credencial global de un cliente.
 
