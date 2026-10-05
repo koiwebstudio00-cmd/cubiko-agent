@@ -1,4 +1,7 @@
-# Ubikka · agent-ia
+# Lokation · agent-ia
+
+> Identidad vigente (2026-10-04): **Lokation es la plataforma SaaS. Ubikka es una inmobiliaria registrada**, con web propia en ubikka-site, separada del template web-publica. [Estado actual](../docs/ESTADO_ACTUAL.md) y [backlog](../docs/FEATURES_FUTURAS.md) pertenecen al repositorio de documentacion y requieren el workspace completo para estos enlaces relativos.
+
 
 Agente de IA de Ubikka. Este repositorio Git local se creó a partir del estado de trabajo de un prototipo técnico y no tiene remoto configurado.
 
@@ -12,7 +15,7 @@ El documento [README.legacy.md](README.legacy.md) y los documentos importados de
 
 `src/generator.mjs` usa AI SDK y el proveedor directo `@ai-sdk/openai` con la API Responses de OpenAI. El modelo y las instrucciones se obtienen de `GET /v1/agent/config` usando la API key de la inmobiliaria. El identificador de modelo se guarda sin prefijo, por ejemplo `gpt-5-mini`. Se puede inyectar un generador falso para las pruebas. El agente tiene tres herramientas de lectura en `src/property-tools.mjs`: buscar propiedades, identificar una referencia y consultar el detalle actualizado. Las consultas pasan por el backend del tenant. La derivación a una persona está disponible sólo con `live: true`; usa `handoff:<turn_id>` y confirma el resultado antes de enviar un aviso canónico. El modelo y las instrucciones no se leen de los archivos históricos de n8n.
 
-Las llamadas a OpenAI se envían con `store: false`; el historial persistente sigue en el backend de Ubikka.
+Las llamadas a OpenAI se envían con `store: false`; el historial persistente sigue en el backend de Lokation.
 
 Un administrador puede guardar esos valores en **WhatsApp → Ajustes del agente → Comportamiento** del dashboard. La API valida ambos campos y los conserva en `tenants.agent_config`; la lectura con `agent:read` queda acotada al tenant de la clave. La clave de OpenAI se configura como `OPENAI_API_KEY` en el entorno del proceso del agente, según `.env.example`, y nunca se guarda en el dashboard ni en el repositorio. El módulo actual no carga archivos `.env` automáticamente.
 
@@ -22,7 +25,7 @@ Si se confirmó una derivación pero el proceso falló antes de avisar al lead, 
 
 Ejecutar `npm install` y `npm test` para validar el módulo nuevo y el contrato histórico. Las llamadas reales requieren una clave válida de OpenAI; las pruebas simulan la respuesta y no consumen API.
 
-Para comprobar la conexión real sin WhatsApp ni datos de tenants, copiar `.env.example` a `.env`, completar `OPENAI_API_KEY` y ejecutar `npm run smoke:openai`. Se hace una sola consulta breve y paga al modelo indicado en `OPENAI_MODEL`; no se envía ningún mensaje a Zernio ni se escribe en la base de Ubikka. Ejecutar esta prueba sólo con una clave destinada a pruebas.
+Para comprobar la conexión real sin WhatsApp ni datos de tenants, copiar `.env.example` a `.env`, completar `OPENAI_API_KEY` y ejecutar `npm run smoke:openai`. Se hace una sola consulta breve y paga al modelo indicado en `OPENAI_MODEL`; no se envía ningún mensaje a Zernio ni se escribe en la base de Lokation. Ejecutar esta prueba sólo con una clave destinada a pruebas.
 
 ## Estado operativo · 2026-10-01
 
