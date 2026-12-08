@@ -1,0 +1,73 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { MockLanguageModelV4 } from "ai/test";
+import { createTextGenerator } from "./generator.mjs";
+import { createBackendClient } from "./turn.mjs";
+
+const turno = { turnId: "a".repeat(64), messages: [{ id: "entrada-2", content: "Hasta 95000 USD" }] };
+const contexto = { conversation: { bot_activo: true }, mensajes: [],
+  ficha: { presupuesto_max: 90000 }, propiedades_compartidas: [{ titulo: "Casa ofrecida antes" }] };
+const cambios = [{ campo: "presupuesto_max", valor: 95000, mensaje_proveedor_id: "entrada-2", cita: "Hasta 95000 USD" }];
+
+function respuesta(content, motivo) {
+  return { content, finishReason: { unified: motivo, raw: motivo },
+    usage: { inputTokens: { total: 20 }, outputTokens: { total: 12 } }, warnings: [] };
+}
+
+function herramienta(toolName, input, toolCallId) {
+  return respuesta([{ type: "tool-call", toolName, toolCallId, input: JSON.stringify(input) }], "tool-calls");
+}
+
+test("el bucle real guarda el cambio con evidencia antes de buscar y conserva las propiedades ya ofrecidas", async () => {
+  const modelo = new MockLanguageModelV4({ doGenerate: [
+    herramienta("registrar_ficha", { cambios }, "ficha"),
+    herramienta("buscar_propiedades", { precio_max: 95000, moneda: "USD" }, "buscar"),
+    respuesta([{ type: "text", text: "Puedo buscar otras zonas." }], "stop"),
+  ] });
+  const peticiones = [];
+  const backend = createBackendClient({ apiBaseUrl: "https://crm.test", serviceToken: "token-de-prueba",
+    fetchImpl: async (url, opciones) => {
+      assert.equal(opciones.headers["X-Agent-Service-Token"], "token-de-prueba");
+      peticiones.push(url.pathname);
+      if (url.pathname.endsWith("/ficha")) {
+        assert.deepEqual(JSON.parse(opciones.body), { turn_id: turno.turnId, cambios });
+        return Response.json({ ficha: { presupuesto_max: 95000 } });
+      }
+      assert.equal(url.searchParams.get("precio_max"), "95000");
+      return Response.json({ data: [], meta: { total: 0, advertencias: [] } });
+    } });
+  const generar = createTextGenerator({ model: "modelo", instructions: "Atendé las consultas.",
+    modelFactory: () => modelo, backend });
+  const salida = await generar({ context: contexto, turn: turno, conversationId: "chat", live: true });
+  assert.deepEqual(salida, ["Puedo buscar otras zonas."]);
+  assert.deepEqual(peticiones, ["/v1/agent/conversations/chat/ficha", "/v1/agent/properties"]);
+  const [primera, segunda] = modelo.doGenerateCalls;
+  assert.deepEqual(primera.toolChoice, { type: "tool", toolName: "registrar_ficha" });
+  assert.deepEqual(primera.tools.map(t => t.name), ["registrar_ficha"]);
+  assert.match(JSON.stringify(primera.prompt), /Casa ofrecida antes/);
+  assert.match(JSON.stringify(primera.prompt), /entrada-2/);
+  assert.equal(segunda.tools.some(t => t.name === "registrar_ficha"), false);
+});
+
+test("dos extracciones sin evidencia válida impiden una respuesta comercial y una derivación", async () => {
+  const modelo = new MockLanguageModelV4({ doGenerate: [
+    herramienta("registrar_ficha", { cambios }, "intento1"), herramienta("registrar_ficha", { cambios }, "intento2")
+  ] });
+  let intentos = 0;
+  const generar = createTextGenerator({ model: "modelo", instructions: "Atendé las consultas.",
+    modelFactory: () => modelo, backend: { saveFicha: async () => {
+      intentos++;
+      throw new Error("Cita desconocida");
+    } } });
+  await assert.rejects(generar({ context: contexto, turn: turno, conversationId: "chat", live: true }), /registrar la ficha/);
+  assert.equal(intentos, 2);
+});
+
+test("la vista previa lee la ficha sin activar su escritura", async () => {
+  const modelo = new MockLanguageModelV4({ doGenerate: respuesta([{ type: "text", text: "Hola" }], "stop") });
+  const generar = createTextGenerator({ model: "modelo", instructions: "Atendé las consultas.",
+    modelFactory: () => modelo, backend: {} });
+  await generar({ context: contexto, turn: turno, conversationId: "chat", live: false });
+  assert.deepEqual(modelo.doGenerateCalls[0].tools.map(t => t.name),
+    ["buscar_propiedades", "identificar_propiedad", "ver_propiedad"]);
+});

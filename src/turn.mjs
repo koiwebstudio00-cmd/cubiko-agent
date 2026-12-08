@@ -76,6 +76,10 @@ export function createBackendClient({ apiBaseUrl, apiKey, serviceToken, fetchImp
     }),
     context: (conversationId) => request(`/v1/agent/conversations/${encodeURIComponent(conversationId)}/context?k=20`),
     config: () => request("/v1/agent/config"),
+    saveFicha: (conversationId, turnId, cambios) => request(
+      `/v1/agent/conversations/${encodeURIComponent(conversationId)}/ficha`,
+      "POST", { turn_id: turnId, cambios }
+    ),
     searchProperties: (filters) => request(`/v1/agent/properties?${new URLSearchParams(
       Object.entries(filters).filter(([, value]) => value !== undefined).map(([key, value]) => [key, String(value)])
     ).toString()}`),
