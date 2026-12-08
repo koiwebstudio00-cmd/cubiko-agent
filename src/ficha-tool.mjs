@@ -5,7 +5,7 @@ const campos = ["nombre", "operacion", "tipo_propiedad", "ciudad", "zonas", "dor
   "presupuesto_min", "presupuesto_max", "moneda", "forma_de_pago", "urgencia",
   "requisitos", "propiedades_interes", "estado_conversacion", "proximo_paso_sugerido"];
 
-export function createFichaTool(backend, conversationId, turn, onSaved) {
+export function createFichaTool(backend, conversationId, turn, onSaved, conReacciones = false) {
   return tool({
     description: "Actualizá la ficha con cambios explícitos de los mensajes actuales del lead. " +
       "Para cada campo copiá una cita textual y el ID del mensaje que la contiene. " +
@@ -14,15 +14,25 @@ export function createFichaTool(backend, conversationId, turn, onSaved) {
       "Tipos, zonas, requisitos y propiedades de interés: listas completas vigentes, conservando lo anterior que siga válido. " +
       "Tipos de catálogo: monoambiente, departamento, casa, duplex, quinta, local_comercial, oficina, galpon, estacionamiento, terreno u otro. " +
       "Registrá un próximo paso si lo pidió o acordó el lead. Una propiedad del catálogo solo cuenta como interés si el lead lo expresó. " +
-      "Si no agregó información, devolvé cambios vacíos.",
+      "Si no agregó información, devolvé cambios vacíos." +
+      (conReacciones ? " En reacciones registrá cada consulta, interés, descarte, pedido de visita o reconsideración explícita de una propiedad ofrecida. " +
+        "Copiá la cita literal, su ID de mensaje y como referencia el título, slug, enlace u ordinal exacto que dijo (por ejemplo primera). " +
+        "Usá referencia null solo si habla de la única propiedad compartida sin nombrarla. Si hay ambigüedad, preguntá. " +
+        "Motivo es un fragmento literal de la cita o null. Una pregunta no revierte un descarte. Usá reconsideracion si pide volver a evaluar una descartada. " +
+        "Si no hubo reacciones, enviá la lista vacía." : ""),
     inputSchema: z.object({ cambios: z.array(z.object({
       campo: z.enum(campos),
       valor: z.union([z.string(), z.number(), z.array(z.string()), z.null()]),
       mensaje_proveedor_id: z.string(),
       cita: z.string()
-    }).strict()).max(40) }).strict(),
-    execute: async ({ cambios }) => {
-      const salida = await backend.saveFicha(conversationId, turn.turnId, cambios);
+    }).strict()).max(40),
+      ...(conReacciones && { reacciones: z.array(z.object({
+        tipo: z.enum(["consulta", "interes", "descarte", "solicitud_visita", "reconsideracion"]),
+        mensaje_proveedor_id: z.string(), cita: z.string(), referencia: z.string().nullable(), motivo: z.string().nullable()
+      }).strict()).max(12) })
+    }).strict(),
+    execute: async ({ cambios, reacciones }) => {
+      const salida = await backend.saveFicha(conversationId, turn.turnId, cambios, reacciones);
       onSaved();
       return salida;
     }

@@ -71,3 +71,28 @@ test("la vista previa lee la ficha sin activar su escritura", async () => {
   assert.deepEqual(modelo.doGenerateCalls[0].tools.map(t => t.name),
     ["buscar_propiedades", "identificar_propiedad", "ver_propiedad"]);
 });
+
+test("guarda una reacción con su cita y busca con el hilo verificado aunque el modelo sólo envíe filtros", async () => {
+  const cita = "La primera no me sirve por el ruido";
+  const reacciones = [{ tipo: "descarte", mensaje_proveedor_id: "entrada-3", cita, referencia: "primera", motivo: "por el ruido" }];
+  const modelo = new MockLanguageModelV4({ doGenerate: [
+    herramienta("registrar_ficha", { cambios: [], reacciones }, "reaccion"),
+    herramienta("buscar_propiedades", { tipo: "casa" }, "catalogo"),
+    respuesta([{ type: "text", text: "Puedo mostrarte otra casa." }], "stop")
+  ] });
+  const backend = createBackendClient({ apiBaseUrl: "https://crm.test", serviceToken: "prueba",
+    fetchImpl: async (url, opciones) => {
+      if (url.pathname.endsWith("/ficha")) {
+        assert.deepEqual(JSON.parse(opciones.body), { turn_id: turno.turnId, cambios: [], reacciones });
+        return Response.json({ ficha: {}, aclarar_referencias: [] });
+      }
+      assert.equal(url.searchParams.get("conversacion_id"), "hilo-del-lead");
+      return Response.json({ data: [], meta: { total: 0, advertencias: [] } });
+    } });
+  const generar = createTextGenerator({ model: "modelo", instructions: "Atendé las consultas.", backend, modelFactory: () => modelo });
+  const salida = await generar({ context: { ...contexto, reacciones_propiedades: [] },
+    turn: { turnId: turno.turnId, messages: [{ id: "entrada-3", content: cita }] },
+    conversationId: "hilo-del-lead", live: true });
+  assert.deepEqual(salida, ["Puedo mostrarte otra casa."]);
+  assert.equal(modelo.doGenerateCalls.length, 3);
+});
