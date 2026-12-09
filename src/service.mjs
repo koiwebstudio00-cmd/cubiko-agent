@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { createServer } from "node:http";
+import { createTextGenerator } from "./generator.mjs";
 import { createBackendClient, runTurn } from "./turn.mjs";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -21,7 +22,7 @@ export function verifyServiceToken(token, secret, now = Date.now()) {
 }
 
 export function createAgentService({ secret, backendApiUrl, runTurnImpl = runTurn,
-  backendFactory = createBackendClient }) {
+  backendFactory = createBackendClient, previewGenerator = createTextGenerator }) {
   if (typeof secret !== "string" || secret.length < 32 || !/^https?:\/\//.test(backendApiUrl)) {
     throw new Error("Servicio del agente sin configuración válida");
   }
@@ -30,7 +31,7 @@ export function createAgentService({ secret, backendApiUrl, runTurnImpl = runTur
       res.writeHead(200, { "Content-Type": "application/json" }).end('{"ok":true}');
       return;
     }
-    if (req.method !== "POST" || !["/turn", "/preview"].includes(req.url)) {
+    if (req.method !== "POST" || !["/turn", "/preview", "/simular"].includes(req.url)) {
       res.writeHead(404).end();
       return;
     }
@@ -46,6 +47,15 @@ export function createAgentService({ secret, backendApiUrl, runTurnImpl = runTur
       const envelope = JSON.parse(raw);
       if (envelope?.tenant_id !== tenantId) { res.writeHead(403).end(); return; }
       const backend = backendFactory({ apiBaseUrl: backendApiUrl, serviceToken: token });
+      if (req.url==="/simular") {
+        if(!Array.isArray(envelope.mensajes) || envelope.mensajes.length>40 || !envelope.mensajes.length ||
+          envelope.mensajes.some(m=>!["lead","agente","sistema"].includes(m?.rol) || typeof m.texto!=="string" || m.texto.length>10000)) { res.writeHead(422).end();return; }
+        const settings=await backend.config();
+        const generate=previewGenerator({...settings.config,backend});
+        const mensajes=envelope.mensajes.map(m=>({rol:m.rol==="agente"?"agente_ia":m.rol,contenido:m.texto}));
+        const replies=await generate({context:{conversation:{bot_activo:true},mensajes},turn:{messages:[{id:"prueba",content:mensajes.at(-1).contenido}]},live:false});
+        res.writeHead(200,{"Content-Type":"application/json"}).end(JSON.stringify({texto:replies.join("\n"),version:settings.version}));return;
+      }
       const result = await runTurnImpl({ envelope, expectedTenantId: tenantId, backend,
         live: req.url === "/turn" });
       res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(result));

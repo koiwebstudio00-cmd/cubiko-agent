@@ -19,7 +19,7 @@ export function normalizeEnvelope(input) {
   const channelAccountId = required(input.channel_account_id, "channel_account_id", 36);
   const providerConversationId = required(input.provider_conversation_id, "provider_conversation_id", 200);
   const turnId = required(input.turn_id, "turn_id", 64);
-  if (!UUID.test(tenantId) || !UUID.test(channelAccountId) || !TURN.test(turnId) || input.canal !== "whatsapp") {
+  if (!UUID.test(tenantId) || !UUID.test(channelAccountId) || !TURN.test(turnId) || !["whatsapp","instagram","web"].includes(input.canal)) {
     throw new Error("Identidad del turno inválida");
   }
   if (!Array.isArray(input.data) || input.data.length < 1 || input.data.length > 20) {
@@ -41,7 +41,7 @@ export function normalizeEnvelope(input) {
     const content = required(typeof message?.text === "string" ? message.text : message?.text?.body, "message.text", 10000);
     return { id, content, source: message?.source ?? null };
   });
-  return { tenantId, channelAccountId, providerConversationId, turnId, contactId,
+  return { tenantId, canal: input.canal, channelAccountId, providerConversationId, turnId, contactId,
     name: typeof name === "string" ? name.slice(0, 200) : undefined, messages };
 }
 
@@ -63,7 +63,7 @@ export function createBackendClient({ apiBaseUrl, apiKey, serviceToken, fetchImp
   }
   return {
     open: (turn) => request("/v1/agent/conversations", "POST", {
-      canal: "whatsapp", canal_ref: turn.contactId, nombre: turn.name,
+      canal: turn.canal, canal_ref: turn.contactId, nombre: turn.name,
       channel_account_id: turn.channelAccountId,
       provider_conversation_id: turn.providerConversationId
     }),
@@ -76,6 +76,7 @@ export function createBackendClient({ apiBaseUrl, apiKey, serviceToken, fetchImp
     }),
     context: (conversationId) => request(`/v1/agent/conversations/${encodeURIComponent(conversationId)}/context?k=20`),
     config: () => request("/v1/agent/config"),
+    otraBusqueda: (id,turnId,input) => request(`/v1/agent/conversations/${encodeURIComponent(id)}/busqueda`,"POST",{turn_id:turnId,...input}),
     saveFicha: (conversationId, turnId, cambios, reacciones) => request(
       `/v1/agent/conversations/${encodeURIComponent(conversationId)}/ficha`,
       "POST", { turn_id: turnId, cambios, reacciones }
@@ -85,6 +86,7 @@ export function createBackendClient({ apiBaseUrl, apiKey, serviceToken, fetchImp
     ).toString()}`),
     identifyProperty: (reference) => request(`/v1/agent/properties/identify?${new URLSearchParams({ referencia: reference })}`),
     getProperty: (idOrSlug) => request(`/v1/agent/properties/${encodeURIComponent(idOrSlug)}`),
+    textosDelTurno: (id,turnId,textos,version) => request(`/v1/agent/conversations/${encodeURIComponent(id)}/turnos/${turnId}`,"PUT",{textos,version}),
     handoff: (conversationId, turnId, motivo) => request(
       `/v1/agent/conversations/${encodeURIComponent(conversationId)}/handoff`,
       "POST", { motivo, operation_key: `handoff:${turnId}` }
@@ -109,7 +111,7 @@ export async function runTurn({ envelope, expectedTenantId, backend, generate, g
   if (!persisted) await backend.register(conversationId, turn);
   const context = await backend.context(conversationId);
   if (context?.conversation?.id !== conversationId) throw new Error("Contexto de otra conversación");
-  if (persisted && (context.conversation.channel_account_id !== turn.channelAccountId ||
+  if (persisted && ((context.conversation.canal && context.conversation.canal !== turn.canal) || context.conversation.channel_account_id !== turn.channelAccountId ||
       context.conversation.provider_conversation_id !== turn.providerConversationId)) throw new Error("Contexto de otro hilo");
   if (!context.conversation.bot_activo) {
     if (live && context.conversation.estado === "esperando_humano") {
@@ -125,12 +127,17 @@ export async function runTurn({ envelope, expectedTenantId, backend, generate, g
     }
     return { status: "inactive", conversationId };
   }
-  if (!generate) {
-    const settings = await backend.config();
+  const durable = live && context.respuesta_durable && backend.textosDelTurno;
+  const guardados = durable ? (await backend.textosDelTurno(conversationId,turn.turnId)).textos : null;
+  let version;
+  if (!generate && !guardados) {
+    const settings = context.configuracion_inicial ? {enabled:true,config:context.configuracion_inicial,version:context.version_inicial} : await backend.config();
     if (!settings?.enabled || !settings.config) throw new Error("Agente del tenant sin configuración activa");
+    version = settings.version;
     generate = generatorFactory({ ...settings.config, backend });
   }
-  const generated = await generate({ turn, context, conversationId, live });
+  const generated = guardados ?? await generate({ turn, context, conversationId, live });
+  if (live && generated?.enEspera) return {status:"waiting_for_seller",conversationId,sends:[]};
   const replies = Array.isArray(generated) ? generated : generated?.replies;
   const handoffId = Array.isArray(generated) ? undefined : generated?.handoffId;
   if (!Array.isArray(replies) || replies.length < 1 || replies.length > 3 ||
@@ -141,8 +148,9 @@ export async function runTurn({ envelope, expectedTenantId, backend, generate, g
     throw new Error("Confirmación de derivación inválida");
   }
   if (!live) return { status: "preview", conversationId, replies };
+  const definitivos = durable && !guardados && !handoffId ? (await backend.textosDelTurno(conversationId,turn.turnId,replies,version)).textos : replies;
   const sends = [];
-  for (const [index, reply] of replies.entries()) {
+  for (const [index, reply] of definitivos.entries()) {
     const result = await backend.send(conversationId, turn.turnId, index, reply,
       ...(handoffId ? [handoffId] : []));
     sends.push(result.status);

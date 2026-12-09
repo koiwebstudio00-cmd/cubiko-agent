@@ -3,13 +3,20 @@ import { z } from "zod";
 
 const campos = ["nombre", "operacion", "tipo_propiedad", "ciudad", "zonas", "dormitorios_min",
   "presupuesto_min", "presupuesto_max", "moneda", "forma_de_pago", "urgencia",
-  "requisitos", "propiedades_interes", "estado_conversacion", "proximo_paso_sugerido"];
+  "requisitos", "preferencias", "propiedades_interes", "estado_conversacion", "proximo_paso_sugerido"];
+
+const cambio = z.object({
+      campo: z.enum(campos),
+      valor: z.union([z.string(), z.number(), z.array(z.string()), z.null()]),
+      mensaje_proveedor_id: z.string(),
+      cita: z.string()
+    }).strict();
 
 export function createFichaTool(backend, conversationId, turn, onSaved, conReacciones = false) {
   return tool({
     description: "Actualizá la ficha con cambios explícitos de los mensajes actuales del lead. " +
       "Para cada campo copiá una cita textual y el ID del mensaje que la contiene. " +
-      "Omití datos desconocidos o sin cambios. Usá null solo cuando el lead retire expresamente ese criterio. " +
+      "Omití datos desconocidos o sin cambios. Guardá en preferencias lo deseable y en requisitos lo indispensable. Usá null solo cuando el lead retire expresamente ese criterio. " +
       "Operación: comprar, alquilar, vender, tasar o consulta. Moneda: ARS o USD. Presupuestos y dormitorios mínimos: números. " +
       "Tipos, zonas, requisitos y propiedades de interés: listas completas vigentes, conservando lo anterior que siga válido. " +
       "Tipos de catálogo: monoambiente, departamento, casa, duplex, quinta, local_comercial, oficina, galpon, estacionamiento, terreno u otro. " +
@@ -20,12 +27,7 @@ export function createFichaTool(backend, conversationId, turn, onSaved, conReacc
         "Usá referencia null solo si habla de la única propiedad compartida sin nombrarla. Si hay ambigüedad, preguntá. " +
         "Motivo es un fragmento literal de la cita o null. Una pregunta no revierte un descarte. Usá reconsideracion si pide volver a evaluar una descartada. " +
         "Si no hubo reacciones, enviá la lista vacía." : ""),
-    inputSchema: z.object({ cambios: z.array(z.object({
-      campo: z.enum(campos),
-      valor: z.union([z.string(), z.number(), z.array(z.string()), z.null()]),
-      mensaje_proveedor_id: z.string(),
-      cita: z.string()
-    }).strict()).max(40),
+    inputSchema: z.object({ cambios: z.array(cambio).max(40),
       ...(conReacciones && { reacciones: z.array(z.object({
         tipo: z.enum(["consulta", "interes", "descarte", "solicitud_visita", "reconsideracion"]),
         mensaje_proveedor_id: z.string(), cita: z.string(), referencia: z.string().nullable(), motivo: z.string().nullable()
@@ -36,5 +38,13 @@ export function createFichaTool(backend, conversationId, turn, onSaved, conReacc
       onSaved();
       return salida;
     }
+  });
+}
+
+export function createBusquedaTool(backend, conversationId, turnId) {
+  return tool({
+    description:"Creá o actualizá una búsqueda adicional cuando la persona tiene dos objetivos distintos. Usá el mismo nombre que aparece en el contexto para continuarla. Cada criterio requiere evidencia textual en este turno. Conservá la búsqueda principal del lead.",
+    inputSchema:z.object({nombre:z.string().min(1).max(120),cambios:z.array(cambio).min(1).max(35)}).strict(),
+    execute:input=>backend.otraBusqueda(conversationId,turnId,input)
   });
 }

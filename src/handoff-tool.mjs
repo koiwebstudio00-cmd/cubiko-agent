@@ -16,6 +16,9 @@ export function createHandoffTool(backend, conversationId, turnId, onSuccess) {
     inputSchema: z.object({ motivo: z.enum(reasons) }).strict(),
     execute: async ({ motivo }) => {
       const result = await backend.handoff(conversationId, turnId, motivo);
+      if(result?.en_espera===true && result.conversation?.id===conversationId && result.conversation.estado==="esperando_humano" && result.conversation.bot_activo===false) {
+        onSuccess({ enEspera:true, motivo }); return {en_espera:true,motivo};
+      }
       const valid = result?.handoff?.resultado === "pendiente" &&
         typeof result.handoff.id === "string" &&
         result.conversation?.id === conversationId &&
