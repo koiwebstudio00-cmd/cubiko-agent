@@ -107,3 +107,16 @@ test("recorrido HTTP completo en vista previa usa una sola credencial y nunca ll
   assert.ok(calls.every((call) => call.key === "tenant-key"));
   assert.equal(calls[1].body.mensajes[0].provider_message_id, "message-1");
 });
+
+test("usa el hilo registrado por el CRM y comprueba la identidad del canal antes de generar", async () => {
+  const conversation = { id: conversationId, channel_account_id: accountId,
+    provider_conversation_id: envelope.provider_conversation_id, bot_activo: true };
+  const input = { envelope: { ...envelope, conversation_id: conversationId }, expectedTenantId: tenantId,
+    backend: { context: async () => ({ conversation }) }, generate: async () => ["Hola"] };
+  assert.equal((await runTurn(input)).status, "preview");
+  conversation.provider_conversation_id = "otro-hilo";
+  await assert.rejects(runTurn(input), /otro hilo/);
+  conversation.provider_conversation_id = envelope.provider_conversation_id;
+  conversation.channel_account_id = tenantId;
+  await assert.rejects(runTurn(input), /otro hilo/);
+});

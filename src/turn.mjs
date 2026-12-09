@@ -103,11 +103,14 @@ export function createBackendClient({ apiBaseUrl, apiKey, serviceToken, fetchImp
 export async function runTurn({ envelope, expectedTenantId, backend, generate, generatorFactory = createTextGenerator, live = false }) {
   const turn = normalizeEnvelope(envelope);
   if (turn.tenantId !== expectedTenantId) throw new Error("El tenant del turno no coincide con la credencial");
-  const opened = await backend.open(turn);
-  const conversationId = required(opened?.conversation?.id, "conversation.id", 36);
-  await backend.register(conversationId, turn);
+  const persisted = envelope.conversation_id;
+  if (persisted !== undefined && (typeof persisted !== "string" || !UUID.test(persisted))) throw new Error("conversation_id inválido");
+  const conversationId = persisted ?? required((await backend.open(turn))?.conversation?.id, "conversation.id", 36);
+  if (!persisted) await backend.register(conversationId, turn);
   const context = await backend.context(conversationId);
   if (context?.conversation?.id !== conversationId) throw new Error("Contexto de otra conversación");
+  if (persisted && (context.conversation.channel_account_id !== turn.channelAccountId ||
+      context.conversation.provider_conversation_id !== turn.providerConversationId)) throw new Error("Contexto de otro hilo");
   if (!context.conversation.bot_activo) {
     if (live && context.conversation.estado === "esperando_humano") {
       const previous = await backend.handoffStatus(conversationId, turn.turnId);
