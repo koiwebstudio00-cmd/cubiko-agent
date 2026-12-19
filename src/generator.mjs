@@ -41,7 +41,7 @@ export function createTextGenerator({ model, instructions, tono, faq, reglas_cat
     const conFicha = Boolean(tools && live && context.ficha);
     let fichaGuardada = false;
     if (conFicha) tools.registrar_ficha = createFichaTool(backend, conversationId, turn, () => { fichaGuardada = true; }, conReacciones);
-    if(conFicha && Array.isArray(context.busquedas)) tools.registrar_otra_busqueda=createBusquedaTool(backend,conversationId,turn.turnId);
+    if(conFicha && Array.isArray(context.busquedas)) tools.registrar_otra_busqueda=createBusquedaTool(backend,conversationId,turn);
     if (tools && live) {
       tools.derivar_a_vendedor = createHandoffTool(backend, conversationId, turn.turnId,
         (result) => { handoff = result; });
@@ -50,7 +50,7 @@ export function createTextGenerator({ model, instructions, tono, faq, reglas_cat
     try {
       result = backend
         ? await agentFactory({ model: languageModel, instructions: system +
-          "\nSi el resumen y la ficha difieren, usá el último valor confirmado de la ficha. Preguntá sólo lo necesario para elegir propiedades. " +
+          "\nSi el resumen y la ficha difieren, usá el último valor confirmado de la ficha. El resumen puede contener inferencias. No vuelvas a pedir criterios confirmados ni retirados. Registrá las novedades explícitas aunque difieran de la ficha y usá el valor vigente que devuelve la herramienta. Mantené separados presupuestos, monedas y objetivos de cada búsqueda. " +
           "Aclarale al lead las diferencias de cualquier alternativa que se aparte de sus requisitos. " +
           "Incluí el enlace público exacto que devuelve la herramienta al ofrecer una propiedad si está disponible. " +
           "Usá las propiedades ya compartidas para resolver referencias y evitá repetir las descartadas. Si registrar_ficha devuelve aclarar_referencias, preguntá a cuál opción se refiere antes de atribuirle esa reacción. Si hoy no hay coincidencias, decilo y registrá lo que la persona pide para el futuro. Para novedades de inventario por este canal el lead puede escribir AVISARME como mensaje separado y BAJA para retirarse. Explicalo cuando solicite avisos. Un permiso de contacto nunca se presume. No prometas un aviso automático si el sistema no confirmó que quedó programado.", tools,

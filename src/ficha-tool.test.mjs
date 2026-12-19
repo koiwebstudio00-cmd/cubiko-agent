@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { MockLanguageModelV4 } from "ai/test";
+import { createFichaTool, createBusquedaTool } from "./ficha-tool.mjs";
 import { createTextGenerator } from "./generator.mjs";
 import { createBackendClient } from "./turn.mjs";
 
@@ -61,6 +62,33 @@ test("dos extracciones sin evidencia válida impiden una respuesta comercial y u
     } } });
   await assert.rejects(generar({ context: contexto, turn: turno, conversationId: "chat", live: true }), /registrar la ficha/);
   assert.equal(intentos, 2);
+});
+
+test("descarta evidencia ambigua, repetida o de otro turno antes de persistir", async () => {
+  const backend = { saveFicha: assert.fail, otraBusqueda: assert.fail };
+  for (const datos of [turno, { ...turno, messages: [...turno.messages, ...turno.messages] }]) {
+    const tool = createFichaTool(backend,"chat",datos,assert.fail);
+    await assert.rejects(tool.execute({ cambios: [...cambios,...cambios] }), /mensaje/);
+    await assert.rejects(createBusquedaTool(backend,"chat",datos).execute({
+      nombre:"Inversión", cambios:[{...cambios[0],mensaje_proveedor_id:"ajeno"}]
+    }), /mensaje/);
+  }
+});
+
+test("un turno fallido se puede repetir con las mismas fuentes sin cambiar el contrato", async () => {
+  const llamadas = [];
+  let guardadas = 0;
+  const backend = { saveFicha: async (...args) => {
+    llamadas.push(args);
+    if (llamadas.length === 1) throw new Error("Sin conexión");
+    return { ficha: { presupuesto_max: 91000 } };
+  }};
+  const tool = createFichaTool(backend,"chat",turno,()=>guardadas++);
+  await assert.rejects(tool.execute({ cambios }), /conexión/);
+  assert.equal(guardadas,0);
+  assert.equal((await tool.execute({ cambios })).ficha.presupuesto_max,91000);
+  assert.deepEqual(llamadas[0], llamadas[1]);
+  assert.equal(guardadas,1);
 });
 
 test("la vista previa lee la ficha sin activar su escritura", async () => {

@@ -1,13 +1,14 @@
-# Lokation · agent-ia
+# Cubiko AI · agent-ia
 
-> Identidad vigente (2026-10-04): **Lokation es la plataforma SaaS. Ubikka es una inmobiliaria registrada**, con web propia en ubikka-site, separada del template web-publica. [Estado actual](../docs/ESTADO_ACTUAL.md) y [backlog](../docs/FEATURES_FUTURAS.md) pertenecen al repositorio de documentacion y requieren el workspace completo para estos enlaces relativos.
+Martina procesa los turnos de cada inmobiliaria con su propio contexto, sus herramientas y sus límites de consumo. Los flujos importados de n8n quedan como referencia histórica.
 
+## Evidencia de la ficha comercial
 
-Agente de IA de Ubikka. Este repositorio Git local se creó a partir del estado de trabajo de un prototipo técnico y no tiene remoto configurado.
+En un turno activo con ficha, `registrar_ficha` valida los cambios y las reacciones antes de enviarlos al backend. Si el contexto incluye búsquedas, `registrar_otra_busqueda` aplica el mismo control. Cada dato debe incluir un `mensaje_proveedor_id` que identifique un único mensaje del turno y una `cita` literal con contenido. Se rechazan las repeticiones de un mismo campo o reacción para la misma fuente y referencia dentro de la llamada.
 
-El contrato y los flujos n8n importados son referencia para migrar la ejecución a código. El motor debe acotar tools, estado, configuración y consumo al tenant. No cargar un prompt o credencial global de un cliente.
+La ficha confirmada prevalece sobre las inferencias del resumen. Martina registra novedades explícitas y evita volver a preguntar criterios ya confirmados o retirados. La API vuelve a comprobar turno, conversación, remitente y permisos antes de guardar. La elección de etapas y el cálculo de plazos corresponden al backend.
 
-El documento [README.legacy.md](README.legacy.md) y los documentos importados describen el prototipo original y se conservan solo como referencia técnica. Plan vigente: [PLAN_IMPLEMENTACION.md](../docs/PLAN_IMPLEMENTACION.md).
+Ejecutar `npm test` para validar el motor con respuestas simuladas. Las pruebas de evidencia están en [ficha-tool.test.mjs](src/ficha-tool.test.mjs). El recorrido conjunto se ejecuta desde el backend con `npm run test:bandeja:e2e` en una base local de prueba.
 
 ## Motor en código: primer tramo
 
