@@ -13,13 +13,17 @@ test("usa modelo e instrucciones configurados y contexto del tenant", async () =
   assert.equal(call.model.modelId, "gpt-5-mini");
   assert.deepEqual(call.providerOptions, { openai: { store: false } });
   assert.match(call.instructions, /Inmobiliaria Ejemplo/);
-  assert.match(call.prompt, /lead: Hola/);
+  assert.match(call.prompt, /"Hola"/);
   assert.match(call.prompt, /alquiler/);
 });
 
-test("rechaza configuración global incompleta y respuesta vacía", async () => {
-  assert.throws(() => createTextGenerator({ model: "", instructions: "x" }), /obligatorios/);
-  assert.throws(() => createTextGenerator({ model: "openai/gpt-5-mini", instructions: "Instrucciones" }), /obligatorios/);
+test("atiende sin configuración propia, rechaza un modelo inválido y una respuesta vacía", async () => {
+  let call;
+  const base = createTextGenerator({ inmobiliaria: "Ejemplo Propiedades",
+    generateTextImpl: async (args) => { call = args; return { text: "Hola" }; } });
+  assert.deepEqual(await base({ context: { conversation: { bot_activo: true }, mensajes: [] } }), ["Hola"]);
+  assert.match(call.instructions, /Sos Martina, asistente virtual de Ejemplo Propiedades/);
+  assert.throws(() => createTextGenerator({ model: "openai/gpt-5-mini" }), /inválido/);
   const generate = createTextGenerator({ model: "gpt-5-mini", instructions: "Instrucciones",
     generateTextImpl: async () => ({ text: " " }) });
   await assert.rejects(generate({ context: { conversation: { bot_activo: true }, mensajes: [] } }), /no devolvió texto/);
@@ -32,7 +36,7 @@ test("con backend usa un agente con herramientas de lectura acotadas", async () 
     agentFactory: (input) => { options = input; return { generate: async () => ({ text: "Te ayudo." }) }; } });
   const result = await generate({ context: { conversation: { bot_activo: true }, mensajes: [] } });
   assert.deepEqual(result, ["Te ayudo."]);
-  assert.deepEqual(Object.keys(options.tools), ["buscar_propiedades", "identificar_propiedad", "ver_propiedad"]);
+  assert.deepEqual(Object.keys(options.tools), ["buscar_propiedades", "buscar_similares", "identificar_propiedad", "ver_propiedad"]);
   assert.equal(options.model.provider, "openai.responses");
   assert.equal(options.model.modelId, "gpt-5-mini");
   assert.deepEqual(options.providerOptions, { openai: { store: false } });

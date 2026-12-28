@@ -24,7 +24,7 @@ test("la herramienta exige confirmación real del backend", async () => {
   assert.deepEqual(await tool.execute({ motivo: "pedido_humano" }),
     { confirmado: true, motivo: "pedido_humano" });
   assert.deepEqual(captured, { id: handoffId, motivo: "pedido_humano" });
-  assert.match(handoffNotice("pedido_humano"), /Te derivé/);
+  assert.match(handoffNotice("pedido_humano"), /te escriben por acá/);
   const invalid = createHandoffTool({ handoff: async () => ({ ...response,
     conversation: { ...response.conversation, bot_activo: true } }) }, conversationId, turnId,
     () => { throw new Error("No debe confirmar"); });
@@ -90,4 +90,35 @@ test("reintento después del pase recupera el aviso sin generar otro ni derivar 
     ["status", conversationId, turnId],
     ["send", conversationId, turnId, 0, handoffNotice("visita"), handoffId]
   ]);
+});
+
+test("el aviso del pase depende del motivo, de lo verificado y de quién atiende", () => {
+  const vacia = { herramienta: "buscar_propiedades", entrada: {}, salida: { total: 0, filtros_aplicados: { operacion: "alquiler", tipo: "casa" } } };
+  const sinIdentificar = (referencia) => ({ herramienta: "identificar_propiedad", entrada: { referencia }, salida: { resultado: "no_identificada" } });
+  assert.equal(handoffNotice("visita", { quien: "José" }), "Dale, José te escribe por acá para coordinar la visita.");
+  assert.match(handoffNotice("tasacion"), /te escriben por acá para hablar de tu propiedad/);
+  assert.match(handoffNotice("fuera_de_alcance", { pasos: [vacia, vacia] }), /^Por ahora no tengo opciones/);
+  assert.doesNotMatch(handoffNotice("fuera_de_alcance", { pasos: [vacia] }), /no tengo opciones/);
+  assert.match(handoffNotice("fuera_de_alcance", { pasos: [sinIdentificar("El Tala 865")] }), /cuál es la propiedad/);
+  assert.match(handoffNotice("fuera_de_alcance", { pasos: [sinIdentificar("El Tala 865"), sinIdentificar("Los Ceibos 1324")] }), /esas propiedades/);
+  assert.match(handoffNotice("fuera_de_alcance", { pasos: [{ herramienta: "ver_propiedad", entrada: {}, fallo: true }] }), /No pude verificar/);
+});
+
+test("el pase le lleva al equipo lo que se habló", async () => {
+  let enviado;
+  const tool = createHandoffTool({ handoff: async (...args) => { enviado = args[3];
+    return { handoff: { id: handoffId, resultado: "pendiente" }, conversation: { id: conversationId, estado: "esperando_humano", bot_activo: false } }; } },
+  conversationId, turnId, () => {});
+  await tool.execute({ motivo: "tasacion", pedido: "Quiere vender su casa", detalles: ["Tres dormitorios"], proximo_paso: "Preguntar la zona" });
+  assert.deepEqual(enviado, { estado_conversacion: "Quiere vender su casa", detalles_importantes: ["Tres dormitorios"], proximo_paso_sugerido: "Preguntar la zona" });
+});
+
+test("la simulación muestra el pase sin derivar a nadie", async () => {
+  const generator = createTextGenerator({ quien_atiende: "José", backend: { handoff: assert.fail },
+    agentFactory: ({ tools }) => ({ generate: async () => {
+      await tools.derivar_a_vendedor.execute({ motivo: "visita" });
+      return { text: "" };
+    } }) });
+  assert.deepEqual(await generator({ context: { conversation: { bot_activo: true }, mensajes: [] }, turn: { messages: [] }, simulacion: true }),
+    ["Dale, José te escribe por acá para coordinar la visita."]);
 });

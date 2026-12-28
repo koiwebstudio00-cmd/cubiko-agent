@@ -26,7 +26,7 @@ function verificarFuentes(turn, cambios, reacciones = []) {
   }
 }
 
-export function createFichaTool(backend, conversationId, turn, onSaved, conReacciones = false) {
+export function createFichaTool(backend, conversationId, turn, onSaved, conReacciones = false, importePendiente) {
   return tool({
     description: "Actualizá la ficha con cambios explícitos de los mensajes actuales del lead. " +
       "Para cada campo copiá una cita textual y el ID del mensaje que la contiene. " +
@@ -49,9 +49,11 @@ export function createFichaTool(backend, conversationId, turn, onSaved, conReacc
     }).strict(),
     execute: async ({ cambios, reacciones }) => {
       verificarFuentes(turn, cambios, reacciones);
-      const salida = await backend.saveFicha(conversationId, turn.turnId, cambios, reacciones);
-      onSaved();
-      return salida;
+      // "Tengo 185" no dice si son miles: hasta que lo aclare no es un presupuesto.
+      const claros = importePendiente ? cambios.filter(c => !/^presupuesto_/.test(c.campo) || c.valor === null) : cambios;
+      const salida = await backend.saveFicha(conversationId, turn.turnId, claros, reacciones);
+      onSaved(salida);
+      return claros.length < cambios.length ? { ...salida, pendiente: "Falta confirmar el importe completo y su moneda antes de guardarlo." } : salida;
     }
   });
 }

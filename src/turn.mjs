@@ -45,6 +45,9 @@ export function normalizeEnvelope(input) {
     name: typeof name === "string" ? name.slice(0, 200) : undefined, messages };
 }
 
+const consulta = (filtros) => new URLSearchParams(Object.entries(filtros)
+  .filter(([, value]) => value !== undefined).map(([key, value]) => [key, String(value)])).toString();
+
 export function createBackendClient({ apiBaseUrl, apiKey, serviceToken, fetchImpl = fetch }) {
   if (!/^https?:\/\//.test(apiBaseUrl) || Boolean(apiKey) === Boolean(serviceToken)) {
     throw new Error("Backend del agente sin configurar");
@@ -81,15 +84,18 @@ export function createBackendClient({ apiBaseUrl, apiKey, serviceToken, fetchImp
       `/v1/agent/conversations/${encodeURIComponent(conversationId)}/ficha`,
       "POST", { turn_id: turnId, cambios, reacciones }
     ),
-    searchProperties: (filters) => request(`/v1/agent/properties?${new URLSearchParams(
-      Object.entries(filters).filter(([, value]) => value !== undefined).map(([key, value]) => [key, String(value)])
-    ).toString()}`),
-    identifyProperty: (reference) => request(`/v1/agent/properties/identify?${new URLSearchParams({ referencia: reference })}`),
+    registrarPedido: (conversationId, turnId, pedido) => request(
+      `/v1/agent/conversations/${encodeURIComponent(conversationId)}/pedido-alquiler`,
+      "POST", { turn_id: turnId, ...pedido }
+    ),
+    searchProperties: (filters) => request(`/v1/agent/properties?${consulta(filters)}`),
+    identifyProperty: (reference) => request(`/v1/agent/properties/identify?${consulta({ referencia: reference, direccion_estricta: true })}`),
+    similarProperties: (idOrSlug, filters) => request(`/v1/agent/properties/${encodeURIComponent(idOrSlug)}/similares?${consulta(filters)}`),
     getProperty: (idOrSlug) => request(`/v1/agent/properties/${encodeURIComponent(idOrSlug)}`),
     textosDelTurno: (id,turnId,textos,version) => request(`/v1/agent/conversations/${encodeURIComponent(id)}/turnos/${turnId}`,"PUT",{textos,version}),
-    handoff: (conversationId, turnId, motivo) => request(
+    handoff: (conversationId, turnId, motivo, resumen) => request(
       `/v1/agent/conversations/${encodeURIComponent(conversationId)}/handoff`,
-      "POST", { motivo, operation_key: `handoff:${turnId}` }
+      "POST", { motivo, resumen, operation_key: `handoff:${turnId}` }
     ),
     handoffStatus: (conversationId, turnId) => request(
       `/v1/agent/conversations/${encodeURIComponent(conversationId)}/handoff?${new URLSearchParams({ operation_key: `handoff:${turnId}` })}`,
@@ -102,7 +108,7 @@ export function createBackendClient({ apiBaseUrl, apiKey, serviceToken, fetchImp
 }
 
 /** `generate` recibe el contexto del tenant y devuelve 1 a 3 textos. */
-export async function runTurn({ envelope, expectedTenantId, backend, generate, generatorFactory = createTextGenerator, live = false }) {
+export async function runTurn({ envelope, expectedTenantId, backend, generate, generatorFactory = createTextGenerator, live = false, onUso }) {
   const turn = normalizeEnvelope(envelope);
   if (turn.tenantId !== expectedTenantId) throw new Error("El tenant del turno no coincide con la credencial");
   const persisted = envelope.conversation_id;
@@ -119,7 +125,7 @@ export async function runTurn({ envelope, expectedTenantId, backend, generate, g
       if (previous?.handoff?.resultado === "pendiente" && UUID.test(previous.handoff.id) &&
           previous.conversation?.id === conversationId &&
           previous.conversation.estado === "esperando_humano" && previous.conversation.bot_activo === false) {
-        const reply = handoffNotice(previous.handoff.motivo);
+        const reply = handoffNotice(previous.handoff.motivo, { quien: context.configuracion_inicial?.quien_atiende });
         const sent = await backend.send(conversationId, turn.turnId, 0, reply, previous.handoff.id);
         return { status: sent.status === "cancelled" ? "inactive" : "handoff_sent",
           conversationId, sends: [sent.status], handoffId: previous.handoff.id };
@@ -132,9 +138,9 @@ export async function runTurn({ envelope, expectedTenantId, backend, generate, g
   let version;
   if (!generate && !guardados) {
     const settings = context.configuracion_inicial ? {enabled:true,config:context.configuracion_inicial,version:context.version_inicial} : await backend.config();
-    if (!settings?.enabled || !settings.config) throw new Error("Agente del tenant sin configuración activa");
+    if (!settings?.enabled) throw new Error("El agente de la inmobiliaria está apagado");
     version = settings.version;
-    generate = generatorFactory({ ...settings.config, backend });
+    generate = generatorFactory({ ...settings.config, inmobiliaria: (settings.inmobiliaria ?? context.inmobiliaria)?.nombre, backend, onUso });
   }
   const generated = guardados ?? await generate({ turn, context, conversationId, live });
   if (live && generated?.enEspera) return {status:"waiting_for_seller",conversationId,sends:[]};

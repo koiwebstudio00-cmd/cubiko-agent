@@ -97,7 +97,7 @@ test("la vista previa lee la ficha sin activar su escritura", async () => {
     modelFactory: () => modelo, backend: {} });
   await generar({ context: contexto, turn: turno, conversationId: "chat", live: false });
   assert.deepEqual(modelo.doGenerateCalls[0].tools.map(t => t.name),
-    ["buscar_propiedades", "identificar_propiedad", "ver_propiedad"]);
+    ["buscar_propiedades", "buscar_similares", "identificar_propiedad", "ver_propiedad"]);
 });
 
 test("guarda una reacción con su cita y busca con el hilo verificado aunque el modelo sólo envíe filtros", async () => {
