@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { createServer } from "node:http";
 import { createLectorDeAdjuntos } from "./adjuntos.mjs";
+import { createLectorDeContratos } from "./contratos.mjs";
 import { createTextGenerator } from "./generator.mjs";
 import { createBackendClient, runTurn } from "./turn.mjs";
 
@@ -35,8 +36,15 @@ function contador() {
   };
 }
 
+/** Falló el proveedor de IA (clave, crédito, caída o red) y no la lectura del archivo. */
+function fallaDelProveedor(error) {
+  const e = error?.lastError ?? error;
+  return e?.name === "AI_LoadAPIKeyError" || (e?.name === "AI_APICallError" && (!e.statusCode || [401, 403, 404, 408, 429].includes(e.statusCode) || e.statusCode >= 500));
+}
+
 export function createAgentService({ secret, backendApiUrl, runTurnImpl = runTurn,
-  backendFactory = createBackendClient, previewGenerator = createTextGenerator, leerAdjunto = createLectorDeAdjuntos() }) {
+  backendFactory = createBackendClient, previewGenerator = createTextGenerator, leerAdjunto = createLectorDeAdjuntos(),
+  leerContrato = createLectorDeContratos() }) {
   if (typeof secret !== "string" || secret.length < 32 || !/^https?:\/\//.test(backendApiUrl)) {
     throw new Error("Servicio del agente sin configuración válida");
   }
@@ -45,7 +53,7 @@ export function createAgentService({ secret, backendApiUrl, runTurnImpl = runTur
       res.writeHead(200, { "Content-Type": "application/json" }).end('{"ok":true}');
       return;
     }
-    if (req.method !== "POST" || !["/turn", "/preview", "/simular", "/adjunto"].includes(req.url)) {
+    if (req.method !== "POST" || !["/turn", "/preview", "/simular", "/adjunto", "/contrato"].includes(req.url)) {
       res.writeHead(404).end();
       return;
     }
@@ -53,10 +61,11 @@ export function createAgentService({ secret, backendApiUrl, runTurnImpl = runTur
     const tenantId = verifyServiceToken(token, secret);
     if (!tenantId) { res.writeHead(401).end(); return; }
     const { onUso, total } = contador();
-    if (req.url === "/adjunto") {
+    if (req.url === "/adjunto" || req.url === "/contrato") {
+      const contrato = req.url === "/contrato";
       try {
         const mime = String(req.headers["content-type"] ?? "").split(";")[0].trim().toLowerCase();
-        if (!/^(?:(?:audio|image)\/[\w.+-]+|application\/pdf|text\/plain)$/.test(mime)) { res.writeHead(415).end(); return; }
+        if (!(contrato ? /^application\/pdf$/ : /^(?:(?:audio|image)\/[\w.+-]+|application\/pdf|text\/plain)$/).test(mime)) { res.writeHead(415).end(); return; }
         const partes = [];
         let bytes = 0;
         for await (const parte of req) {
@@ -64,11 +73,20 @@ export function createAgentService({ secret, backendApiUrl, runTurnImpl = runTur
           if (bytes > MAX_ADJUNTO) { res.writeHead(413).end(); return; }
           partes.push(parte);
         }
+        if (contrato) {
+          const lectura = await leerContrato(Buffer.concat(partes), onUso);
+          res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ lectura, uso: total() }));
+          return;
+        }
         const texto = bytes ? await leerAdjunto(Buffer.concat(partes), mime, onUso) : null;
         res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ texto, uso: total() }));
-      } catch {
-        // Sin registrar el contenido: el backend lo marca como sin leer.
-        res.writeHead(503).end();
+      } catch (error) {
+        // Se registra el motivo, sin el contenido. El backend lo marca como sin leer o, si falló el proveedor, espera.
+        const e = error?.lastError ?? error;
+        console.error(`[${contrato ? "contrato" : "adjunto"}] No se pudo leer:`, e?.name, e?.statusCode ?? "", e?.data?.error?.code ?? "");
+        const proveedor = contrato && fallaDelProveedor(error);
+        res.writeHead(proveedor ? 502 : 503, { "Content-Type": "application/json" })
+          .end(JSON.stringify({ uso: total(), ...(proveedor && { motivo: String(e.data?.error?.code ?? e.statusCode ?? (e.name === "AI_LoadAPIKeyError" ? "sin_clave" : "sin_conexion")) }) }));
       }
       return;
     }

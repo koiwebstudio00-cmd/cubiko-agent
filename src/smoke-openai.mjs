@@ -5,7 +5,6 @@ if (!process.env.OPENAI_API_KEY) {
 }
 
 const generate = createTextGenerator({
-  model: process.env.OPENAI_MODEL || "gpt-5-mini",
   instructions: "Respondé en español con una sola frase breve. Esta es una prueba técnica."
 });
 

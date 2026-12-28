@@ -12,12 +12,15 @@ Martina procesa los turnos de cada inmobiliaria con su propio contexto, sus herr
 | Herramientas | [property-tools.mjs](src/property-tools.mjs), [handoff-tool.mjs](src/handoff-tool.mjs), [alquileres-tool.mjs](src/alquileres-tool.mjs), [ficha-tool.mjs](src/ficha-tool.mjs) | Buscar, parecidas, identificar, ver, derivar, anotar pedidos y guardar la ficha. El tope, la zona y lo ya visto se aplican aunque el modelo no lo pida |
 | Revisión | [revision.mjs](src/revision.mjs) | Después del modelo: saca promesas sin pase, preguntas y enlaces repetidos, y ofertas fuera del tope o de la zona |
 | Adjuntos | [adjuntos.mjs](src/adjuntos.mjs) | `POST /adjunto` pasa a texto un audio, una imagen, un PDF o el texto de un archivo |
+| Contratos | [contratos.mjs](src/contratos.mjs) | `POST /contrato` lee un contrato de alquiler en PDF, también escaneado, y devuelve sus datos con un formato fijo. Lo que no figura va en `null`. No depende de Martina |
 
 La estructura viene de la Martina de Lamelas. Una regla que valga para todas va en la guía, sin nombres, barrios ni requisitos de una inmobiliaria; [guia.test.mjs](src/guia.test.mjs) lo comprueba.
 
 `npm run evaluar` corre 22 conversaciones contra el modelo real con un catálogo inventado ([evaluar.mjs](src/evaluar.mjs)). No toca la base ni manda mensajes, pero consume la cuenta de OpenAI. Se puede elegir un caso: `npm run evaluar -- visita`. Conviene correrlo después de cambiar la guía o el modelo.
 
-Las respuestas de `/turn`, `/preview`, `/simular` y `/adjunto` incluyen `uso: [{ modelo, entrada, salida }]`, también cuando el turno falla. El backend lo suma al consumo de la inmobiliaria. De los audios solo se cuenta la cantidad: el SDK no informa sus tokens.
+Los modelos están en [modelos.mjs](src/modelos.mjs) y se cambian con `OPENAI_MODEL` (Martina y adjuntos), `OPENAI_CONTRACT_MODEL` (contratos) y `OPENAI_TRANSCRIPTION_MODEL` (audios). OpenAI los retira con fecha anunciada: al iniciar, el servicio avisa en la terminal si alguno ya no está disponible o tiene fecha de apagado.
+
+Las respuestas de `/turn`, `/preview`, `/simular`, `/adjunto` y `/contrato` incluyen `uso: [{ modelo, entrada, salida }]`, también cuando el turno falla. El backend lo suma al consumo de la inmobiliaria. De los audios solo se cuenta la cantidad: el SDK no informa sus tokens.
 
 ## Evidencia de la ficha comercial
 
@@ -35,7 +38,7 @@ Si el contexto trae `alquileres`, Martina suma `registrar_pedido_alquiler` ([alq
 
 `src/turn.mjs` valida y normaliza una ráfaga de Zernio, abre la conversación con la API del tenant, registra cada mensaje con su ID de proveedor, obtiene el contexto y prepara la respuesta. `runTurn` usa `live: false` por defecto: devuelve una vista previa sin enviar mensajes. La vista previa **sí escribe** los mensajes entrantes si se conecta a un backend real. Para una simulación sin escrituras, pasar un backend falso como en las pruebas.
 
-`src/generator.mjs` usa AI SDK y el proveedor directo `@ai-sdk/openai` con la API Responses de OpenAI. El modelo y las instrucciones se obtienen de `GET /v1/agent/config` usando la API key de la inmobiliaria. El identificador de modelo se guarda sin prefijo, por ejemplo `gpt-5-mini`. Se puede inyectar un generador falso para las pruebas. El agente tiene cuatro herramientas de lectura en `src/property-tools.mjs`: buscar propiedades, buscar parecidas, identificar una referencia y consultar el detalle actualizado. Las consultas pasan por el backend del tenant. La derivación a una persona está disponible sólo con `live: true`; usa `handoff:<turn_id>` y confirma el resultado antes de enviar un aviso canónico. El modelo y las instrucciones no se leen de los archivos históricos de n8n.
+`src/generator.mjs` usa AI SDK y el proveedor directo `@ai-sdk/openai` con la API Responses de OpenAI. El modelo y las instrucciones se obtienen de `GET /v1/agent/config` usando la API key de la inmobiliaria. El identificador de modelo se guarda sin prefijo, por ejemplo `gpt-5.4-mini`. Se puede inyectar un generador falso para las pruebas. El agente tiene cuatro herramientas de lectura en `src/property-tools.mjs`: buscar propiedades, buscar parecidas, identificar una referencia y consultar el detalle actualizado. Las consultas pasan por el backend del tenant. La derivación a una persona está disponible sólo con `live: true`; usa `handoff:<turn_id>` y confirma el resultado antes de enviar un aviso canónico. El modelo y las instrucciones no se leen de los archivos históricos de n8n.
 
 Las llamadas a OpenAI se envían con `store: false`; el historial persistente sigue en el backend de Lokation.
 

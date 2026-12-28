@@ -35,7 +35,7 @@ test("la vista previa no expone derivación y el modo real ignora el texto libre
   let tools;
   const backend = { handoff: async () => ({ handoff: { id: handoffId, resultado: "pendiente" },
     conversation: { id: conversationId, estado: "esperando_humano", bot_activo: false } }) };
-  const generator = createTextGenerator({ model: "gpt-5-mini", instructions: "Atendé a la inmobiliaria.", backend,
+  const generator = createTextGenerator({ model: "gpt-5.4-mini", instructions: "Atendé a la inmobiliaria.", backend,
     agentFactory: (options) => { tools = options.tools; return { generate: async () => {
       if (tools.derivar_a_vendedor) await tools.derivar_a_vendedor.execute({ motivo: "visita" });
       return { text: "El modelo quiso mandar otro texto" };
@@ -62,7 +62,7 @@ test("un pase confirmado envía sólo el aviso canónico con handoff_id", async 
 test("si falla el modelo después de confirmar el pase, conserva el aviso canónico", async () => {
   const backend = { handoff: async () => ({ handoff: { id: handoffId, resultado: "pendiente" },
     conversation: { id: conversationId, estado: "esperando_humano", bot_activo: false } }) };
-  const generator = createTextGenerator({ model: "gpt-5-mini", instructions: "Atendé a la inmobiliaria.", backend,
+  const generator = createTextGenerator({ model: "gpt-5.4-mini", instructions: "Atendé a la inmobiliaria.", backend,
     agentFactory: ({ tools }) => ({ generate: async () => {
       await tools.derivar_a_vendedor.execute({ motivo: "pedido_humano" });
       throw new Error("falló el modelo después de derivar");

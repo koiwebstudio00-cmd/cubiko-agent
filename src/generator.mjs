@@ -5,10 +5,9 @@ import { createHandoffTool, handoffNotice } from "./handoff-tool.mjs";
 import { contextoDeAlquileres, createPedidoTool, REGLAS_ALQUILERES } from "./alquileres-tool.mjs";
 import { createBusquedaTool, createFichaTool } from "./ficha-tool.mjs";
 import { leerTurno } from "./conversacion.mjs";
+import { modelos } from "./modelos.mjs";
 import { guiaDeMartina } from "./guia.mjs";
 import { revisarRespuesta } from "./revision.mjs";
-
-const MODELO = process.env.OPENAI_MODEL || "gpt-5-mini";
 
 /**
  * Martina: guía común en código, datos de la inmobiliaria por parámetro y
@@ -17,7 +16,7 @@ const MODELO = process.env.OPENAI_MODEL || "gpt-5-mini";
 export function createTextGenerator({ backend, generateTextImpl = generateText,
   agentFactory = (options) => new ToolLoopAgent(options),
   modelFactory = (modelId) => openai.responses(modelId), ahora = () => new Date(), onUso = () => {}, ...config }) {
-  const model = config.model || MODELO;
+  const model = config.model || modelos.martina();
   if (typeof model !== "string" || !/^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,119}$/.test(model)) throw new Error("Modelo de la inmobiliaria inválido");
   const languageModel = modelFactory(model);
   return async ({ context, turn, conversationId, live = false, simulacion = false }) => {

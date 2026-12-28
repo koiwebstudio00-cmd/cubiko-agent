@@ -2,6 +2,7 @@
 // resultado se guarda en el chat, así que lo leen Martina y el equipo.
 import { generateText, transcribe } from "ai";
 import { openai } from "@ai-sdk/openai";
+import { modelos } from "./modelos.mjs";
 
 const CLASES = { captura_red_social: "Captura de red social", foto_calle: "Foto de una propiedad o un cartel en la calle",
   aviso_inmobiliario: "Aviso inmobiliario", desperfecto: "Foto de un desperfecto", comprobante_pago: "Comprobante de pago",
@@ -35,8 +36,8 @@ export function describir(salida, etiqueta = "Imagen") {
 
 /** El backend manda el archivo tal cual, o su texto si era un Word, una planilla o un archivo plano. */
 export function createLectorDeAdjuntos({ transcribeImpl = transcribe, generateTextImpl = generateText,
-  modeloAudio = () => openai.transcription(process.env.OPENAI_TRANSCRIPTION_MODEL || "gpt-4o-mini-transcribe"),
-  modeloLectura = () => openai.responses(process.env.OPENAI_MODEL || "gpt-5-mini") } = {}) {
+  modeloAudio = () => openai.transcription(modelos.audios()),
+  modeloLectura = () => openai.responses(modelos.martina()) } = {}) {
   return async (datos, mime, onUso = () => {}) => {
     if (mime.startsWith("audio/")) {
       const model = modeloAudio();
