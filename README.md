@@ -22,6 +22,12 @@ Los modelos están en [modelos.mjs](src/modelos.mjs) y se cambian con `OPENAI_MO
 
 Las respuestas de `/turn`, `/preview`, `/simular`, `/adjunto` y `/contrato` incluyen `uso: [{ modelo, entrada, salida }]`, también cuando el turno falla. El backend lo suma al consumo de la inmobiliaria. De los audios solo se cuenta la cantidad: el SDK no informa sus tokens.
 
+## Web pública de Cubiko
+
+El contexto opcional `contexto_web` describe la pantalla al enviar. Nunca confirma una búsqueda. Usar `ver_propiedad` para verificar la ficha actual y `buscar_propiedades` con filtros confirmados y moneda explícita para presupuestos. El backend resuelve enlaces, privacidad y disponibilidad. Si falta información, pedir confirmación. Solicitar permiso antes de cambiar de canal.
+
+En el backend, configurar `WEB_PUBLICA_URL`, conectar la cuenta web y habilitar Martina para esa inmobiliaria en la app de superadmin. Publicar la opción Martina de forma separada. Desactivar el widget corta la entrada gestionada. Pausar el bot mantiene la atención humana de los hilos tomados. Las pruebas locales se ejecutan con `npm test`, sin proveedor real.
+
 ## Evidencia de la ficha comercial
 
 En un turno activo con ficha, `registrar_ficha` valida los cambios y las reacciones antes de enviarlos al backend. Si el contexto incluye búsquedas, `registrar_otra_busqueda` aplica el mismo control. Cada dato debe incluir un `mensaje_proveedor_id` que identifique un único mensaje del turno y una `cita` literal con contenido. Se rechazan las repeticiones de un mismo campo o reacción para la misma fuente y referencia dentro de la llamada.

@@ -17,6 +17,14 @@ test("usa modelo e instrucciones configurados y contexto del tenant", async () =
   assert.match(call.prompt, /alquiler/);
 });
 
+test("distingue la ficha en pantalla de una preferencia confirmada",async()=>{
+ let prompt;
+ const generate=createTextGenerator({model:"gpt-5.4-mini",instructions:"Atendé la consulta.",
+   generateTextImpl:async(args)=>{prompt=args.prompt;return {text:"Lo verifico."};}});
+ await generate({context:{conversation:{bot_activo:true},contexto_web:{propiedad:"p04",op:"alquiler"},mensajes:[]}});
+ assert.match(prompt,/p04/);assert.match(prompt,/ver_propiedad/);
+ assert.match(prompt,/No guardes filtros de pantalla sin confirmación/);
+});
 test("atiende sin configuración propia, rechaza un modelo inválido y una respuesta vacía", async () => {
   let call;
   const base = createTextGenerator({ inmobiliaria: "Ejemplo Propiedades",
