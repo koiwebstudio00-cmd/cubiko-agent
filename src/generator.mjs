@@ -66,8 +66,8 @@ export function createTextGenerator({ backend, generateTextImpl = generateText,
     if(conFicha && Array.isArray(context.busquedas)) tools.registrar_otra_busqueda=createBusquedaTool(backend,conversationId,turn);
     // El campo de contexto identifica backends que ya saben guardar estos pedidos.
     const conAlquileres = Boolean(tools && live && context.alquileres);
-    let pedidoAnotado = Boolean(context.alquileres?.pedidos?.length);
-    if (conAlquileres) tools.registrar_pedido_alquiler = createPedidoTool(backend, conversationId, turn.turnId, () => { pedidoAnotado = true; });
+    const pedidos = new Map();
+    if (conAlquileres) tools.registrar_pedido_alquiler = createPedidoTool(backend, conversationId, turn, pedidos);
     if (tools && (live || simulacion)) {
       tools.derivar_a_vendedor = createHandoffTool(live ? backend : null, conversationId, turn?.turnId,
         (result) => { handoff = result; });
@@ -106,6 +106,6 @@ export function createTextGenerator({ backend, generateTextImpl = generateText,
       }));
       throw new Error(`El modelo no devolvió texto: ${JSON.stringify({ finishReason: result.finishReason, steps })}`);
     }
-    return revisarRespuesta({ texto: result.text.trim(), turno, pasos, pedidoAnotado, conAlquiler: Boolean(context.alquileres?.contactos?.length) });
+    return revisarRespuesta({ texto: result.text.trim(), turno, pasos, pedidos: [...pedidos.values()], conAlquiler: Boolean(context.alquileres?.contactos?.length) });
   };
 }

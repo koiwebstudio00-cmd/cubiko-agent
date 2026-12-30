@@ -120,3 +120,16 @@ test("usa el hilo registrado por el CRM y comprueba la identidad del canal antes
   conversation.channel_account_id = tenantId;
   await assert.rejects(runTurn(input), /otro hilo/);
 });
+
+test("una respuesta guardada solo confirma si este turno tiene un pedido", async () => {
+  for (const pedido_confirmado of [false, true]) {
+    const backend = {
+      open: async () => ({ conversation: { id: conversationId } }), register: async () => {},
+      context: async () => ({ conversation: { id: conversationId, bot_activo: true }, respuesta_durable: true }),
+      textosDelTurno: async () => ({ textos: ["Ya lo anoté para el equipo."], pedido_confirmado }),
+      send: async () => ({ status: "sent" })
+    };
+    const result = await runTurn({ envelope, expectedTenantId: tenantId, backend, live: true });
+    assert.deepEqual(result.sends, pedido_confirmado ? ["sent"] : []);
+  }
+});

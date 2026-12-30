@@ -1,3 +1,4 @@
+import { confirmaAlta } from "./revision.mjs";
 import { dispatchReply } from "./dispatch.mjs";
 import { createTextGenerator } from "./generator.mjs";
 import { handoffNotice } from "./handoff-tool.mjs";
@@ -134,7 +135,11 @@ export async function runTurn({ envelope, expectedTenantId, backend, generate, g
     return { status: "inactive", conversationId };
   }
   const durable = live && context.respuesta_durable && backend.textosDelTurno;
-  const guardados = durable ? (await backend.textosDelTurno(conversationId,turn.turnId)).textos : null;
+  const anterior = durable ? await backend.textosDelTurno(conversationId, turn.turnId) : null;
+  const guardados = anterior?.textos;
+  // No despachar una confirmación de una versión anterior sin evidencia de este turno.
+  if (guardados?.some(confirmaAlta) && !anterior.pedido_confirmado)
+    return { status: "cancelled", conversationId, sends: [] };
   let version;
   if (!generate && !guardados) {
     const settings = context.configuracion_inicial ? {enabled:true,config:context.configuracion_inicial,version:context.version_inicial} : await backend.config();
@@ -155,6 +160,7 @@ export async function runTurn({ envelope, expectedTenantId, backend, generate, g
   }
   if (!live) return { status: "preview", conversationId, replies };
   const definitivos = durable && !guardados && !handoffId ? (await backend.textosDelTurno(conversationId,turn.turnId,replies,version)).textos : replies;
+  if (!definitivos?.length) return { status: "cancelled", conversationId, sends: [] };
   const sends = [];
   for (const [index, reply] of definitivos.entries()) {
     const result = await backend.send(conversationId, turn.turnId, index, reply,

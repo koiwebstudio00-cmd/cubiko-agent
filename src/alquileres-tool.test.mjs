@@ -39,9 +39,9 @@ const ficha = () => herramienta("registrar_ficha", { cambios: [] });
 test("anota el pedido con el turno y sigue la conversación", async () => {
   const { modelo, pedidos, generar } = preparar([ficha(), herramienta("registrar_pedido_alquiler", pedido), texto("Listo, Ana, ya lo dejo anotado.")]);
   const respuestas = await generar({ context: contexto({ contactos, pedidos: [] }), turn: turno, conversationId: "hilo-1", live: true });
-  assert.deepEqual(respuestas, ["Listo, Ana, ya lo dejo anotado."]);
+  assert.deepEqual(respuestas, ["Anoté para el equipo: Termotanque roto."]);
   const { nombre: _n, direccion: _d, ...enviado } = pedido;
-  assert.deepEqual(pedidos, [{ turn_id: turno.turnId, ...enviado }]);
+  assert.deepEqual(pedidos, [{ turn_id: turno.turnId, ...enviado, origen: { mensaje_id: "entrada-1", fragmento: turno.messages[0].content } }]);
   const primera = JSON.stringify(modelo.doGenerateCalls[0].prompt);
   assert.match(primera, /Depto Belgrano/);
   assert.match(primera, /No informes importes/);
@@ -87,4 +87,58 @@ test("la vista previa y un backend anterior no ofrecen la herramienta", async ()
     assert.equal("registrar_pedido_alquiler" in opciones.tools, false);
     assert.doesNotMatch(opciones.instructions, /registrar_pedido_alquiler/);
   }
+});
+
+test("ni un pedido anterior ni un teléfono desconocido autorizan una nueva confirmación", async () => {
+  for (const lista of [contactos, []]) {
+    const { generar, pedidos } = preparar([ficha(), texto("Ya lo anoté para el equipo.")]);
+    const respuesta = await generar({ context: contexto({ contactos: lista, pedidos: [{ titulo: "Puerta" }] }),
+      turn: turno, conversationId: "hilo-1", live: true });
+    assert.match(respuesta[0], /No pude dejar anotado/);
+    assert.equal(pedidos.length, 0);
+  }
+});
+
+test("una escritura parcial confirma solo el trabajo guardado", async () => {
+  const accion = "registrar_pedido_alquiler";
+  const { generar } = preparar([ficha(),
+    herramienta(accion, { ...pedido, fragmento: "termotanque" }, "a"),
+    herramienta(accion, { ...pedido, titulo: "Cerradura", fragmento: "cerradura" }, "b"),
+    texto("Ya anoté todo.")], n => n === 1 ? { registrado: true } : null);
+  const respuesta = await generar({ context: contexto({ contactos, pedidos: [] }),
+    turn: { ...turno, messages: [{ id: "x", content: "termotanque y cerradura" }] }, conversationId: "hilo-1", live: true });
+  assert.match(respuesta[0], /Termotanque roto.*Falta confirmar/);
+  assert.doesNotMatch(respuesta[0], /Cerradura|todo/);
+});
+
+test("dos trabajos en una misma entrada llevan dos referencias verificables", async () => {
+  const partes = ["Arreglar el techo", "cambiar la cerradura"];
+  const acciones = partes.map((fragmento, i) => herramienta("registrar_pedido_alquiler",
+    { ...pedido, mensaje_id: "uno", fragmento, titulo: fragmento, detalle: fragmento }, "trabajo-" + i));
+  const { generar, pedidos } = preparar([ficha(), ...acciones, texto("Ya lo anoté.")]);
+  const [reply] = await generar({ context: contexto({ contactos, pedidos: [] }),
+    turn: { ...turno, messages: [{ id: "uno", content: partes.join(" y ") }] }, conversationId: "hilo-1", live: true });
+  assert.deepEqual(pedidos.map(p => p.origen), partes.map(fragmento => ({ mensaje_id: "uno", fragmento })));
+  for (const parte of partes) assert.ok(reply.includes(parte));
+});
+
+test("dos llamadas simultáneas sobre la misma cita no confirman un segundo trabajo", async () => {
+  const lote = [pedido, { ...pedido, titulo: "Reparar calefón" },
+    { ...pedido, titulo: "Cerradura", detalle: "No gira la llave" }];
+  const acciones = lote.map((input, i) => ({ type: "tool-call", toolName: "registrar_pedido_alquiler",
+    toolCallId: "llamada-" + i, input: JSON.stringify(input) }));
+  const { generar, pedidos } = preparar([ficha(), respuesta(acciones, "tool-calls"), texto("Anoté todo.")]);
+  const [reply] = await generar({ context: contexto({ contactos, pedidos: [] }), turn: turno, conversationId: "hilo-1", live: true });
+  assert.equal(pedidos.length, 1);
+  assert.match(reply, /Termotanque roto.*Falta confirmar/);
+  assert.doesNotMatch(reply, /Cerradura|calefón|todo/);
+});
+
+test("una consulta de estado de un pedido anterior no necesita un alta nueva", async () => {
+  const { generar, pedidos } = preparar([ficha(), texto("El equipo está viendo el problema de humedad.")]);
+  const [reply] = await generar({ context: contexto({ contactos, pedidos: [{ titulo: "Humedad", estado: "en_curso" }] }),
+    turn: { ...turno, messages: [{ id: "consulta", content: "¿Cómo va el pedido por la humedad?" }] },
+    conversationId: "hilo-1", live: true });
+  assert.match(reply, /viendo el problema de humedad/);
+  assert.equal(pedidos.length, 0);
 });

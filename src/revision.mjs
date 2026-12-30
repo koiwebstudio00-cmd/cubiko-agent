@@ -17,7 +17,11 @@ const LLAMADA_INTERNA = /\b(?:recipient_name|tool_calls?|function_call|buscar_pr
 const PROMESA = /\b(?:te (?:van a |va a |vamos a |estaran? |estamos )?(?:escriben|escribe|escribimos|escribira[n]?|escribir|llama[n]?|llamar|contactan?|contactar|contactaremos|contactara[n]?|deriv[eoa]|paso con)|(?:se )?va[n]? a (?:comunicarse|comunicar con vos|escribirte|contactarte|llamarte)|ya (?:le |les )?(?:pase|envie|avise|derive)|(?:visita|reserva) (?:confirmada|agendada|coordinada)|(?:te |ya )(?:agende|reserve|coordine) (?:la |una )?(?:visita|reserva)|(?:agende|reserve|coordine) (?:la |una )(?:visita|reserva))\b/;
 const COMPROMISO = /\b(?:te (?:voy a |vamos a |estoy )?(?:comunic\w* con|conect\w* con|pongo en contacto|pongo en comunicacion|pasa(?:r|mos) con)|(?:asesor|vendedor|equipo|colega)\w* (?:se |te |lo |ya |va a |va a estar ){1,4}(?:contact|escrib|llam|comunic|confirm|revis)\w*)\b/;
 const NOVEDAD = /\b(?:(?:te|les?) (?:voy a |vamos a |lo |las? )?(?:avis(?:o|amos|are|aremos)|notific(?:o|amos|are|aremos)|mando novedades|mantengo al tanto)|(?:apenas|cuando|en cuanto) .{0,100}(?:escribo|escribimos|contacto|mando|paso|envio))\b/;
-const ANOTADO = /\b(?:qued[oa] (?:anotad|registrad)|(?:lo|la|ya lo|ya la) (?:anote|registre)|ya (?:anote|registre)|tome nota|le (?:aviso|avise|paso|pase) al equipo)/;
+const ANOTADO = /\b(?:(?:dejo|deje|queda|quedo|quedan|quedaron|estan?|fue|fueron) (?:todo |ambos |los dos )?(?:anotad|registrad|cargad|asentad)|(?:anote|registre|cargue|anotamos|registramos|apunte)\b|tome nota|le (?:aviso|avise|paso|pase) al equipo|(?:reclamo|pedido|arreglo) (?:registrado|anotado|cargado))/;
+
+export function confirmaAlta(texto) {
+  return ANOTADO.test(limpio(texto).replace(/\s+/g, " "));
+}
 const OFRECER_PASE = "¿Querés que te pase con el equipo para seguir con tu consulta?";
 const ENLACE = /(?:https?:\/\/[^\s]*?)?\/propiedades\/([\w-]+)\/?(?:[?#][^\s]*)?/gi;
 const importe = (p) => `${p.moneda === "ARS" ? "$ " : "USD "}${Number(p.precio).toLocaleString("es-AR")}`;
@@ -120,15 +124,25 @@ function corregirOferta(borrador, turno, propiedades) {
 
 /**
  * @param pasos Consultas del turno: { herramienta, entrada, salida, propiedades }.
- * @param pedidoAnotado El backend confirmó un pedido de alquiler, ahora o antes en este chat.
+ * @param pedidoAnotado El backend confirmó un pedido de alquiler, en el turno actual.
  */
-export function revisarRespuesta({ texto, turno, pasos = [], pedidoAnotado = false, conAlquiler = false }) {
+export function revisarRespuesta({ texto, turno, pasos = [], pedidos = [], pedidoAnotado = pedidos.some(p => p.guardado), conAlquiler = false }) {
   let borrador = LLAMADA_INTERNA.test(texto) ? "No pude confirmar esos datos. ¿Querés que lo revise una persona del equipo?" : String(texto);
   if (turno.control.cierre && !pedidoAnotado) return ["Dale, gracias por avisar."];
   borrador = respuestaDelAviso(borrador, turno, pasos);
   const plano = limpio(borrador).replace(/\|\|\||\s+/g, " ").replace(/\s+/g, " ");
 
-  if (conAlquiler && !pedidoAnotado && ANOTADO.test(plano)) return ["No pude dejar anotado tu pedido. ¿Me lo contás de nuevo con la dirección de la propiedad?"];
+  // Un pedido anterior solo acredita su estado. Para las altas, la respuesta
+  // se construye con los resultados de la herramienta, aun si falló una parte.
+  const guardados = pedidos.filter(p => p.guardado);
+  if (guardados.length) {
+    const titulos = guardados.map(p => p.titulo.replace(/\s+/g, " ").trim()).join(", ");
+    const pendiente = guardados.length < pedidos.length ? " Falta confirmar otro pedido. ¿Me precisás el problema y la dirección?" : "";
+    const urgente = /(?:olor a gas|incendio|fuego|riesgo electrico|peligro inmediato)/.test(limpio(turno.mensaje_actual))
+      ? "Ponete a salvo y llamá a emergencias. " : "";
+    return [urgente + "Anoté para el equipo: " + titulos + "." + pendiente];
+  }
+  if (!pedidoAnotado && confirmaAlta(plano)) return ["No pude dejar anotado tu pedido. ¿Me lo contás de nuevo con la dirección de la propiedad?"];
   // El aviso de novedades existe, pero la persona lo activa escribiendo AVISARME.
   if (!pedidoAnotado && !/\bavisarme\b/.test(plano) && NOVEDAD.test(plano)) return ["¿Querés que te pase con una persona del equipo para que siga tu búsqueda?"];
 
